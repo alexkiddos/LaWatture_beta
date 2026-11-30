@@ -34,7 +34,7 @@
   /* ------------------------------ Itinéraire ----------------------------- */
   // options : { eviterPeages, eviterAutoroutes, vitesseMax ('none' | '110'…) }
   // alternatives : demander jusqu'à 3 itinéraires (seulement sans étape intermédiaire)
-  async function calculer(points, options = {}, alternatives = false) {
+  async function calculer(points, options = {}, alternatives = false, passThrough = false) {
     const priority = [], speed = [];
     if (options.vitesseMax && options.vitesseMax !== 'none') speed.push({ if: 'true', limit_to: String(options.vitesseMax) });
     if (options.eviterPeages) priority.push({ if: 'toll == ALL', multiply_by: '0.1' });
@@ -48,6 +48,8 @@
       payload.custom_model = { priority: priority.length ? priority : undefined, speed: speed.length ? speed : undefined };
       payload['ch.disable'] = true;
     }
+    // Points de passage : GraphHopper applique pass_through à TOUS les points intermédiaires (mode flexible)
+    if (passThrough && points.length > 2) { payload.pass_through = true; payload['ch.disable'] = true; }
     if (alternatives && points.length === 2) { payload.algorithm = 'alternative_route'; payload['alternative_route.max_paths'] = 3; }
     let { ok, data } = await post(payload);
     if (!ok && payload.algorithm) { delete payload.algorithm; delete payload['alternative_route.max_paths']; ({ ok, data } = await post(payload)); }
@@ -91,14 +93,14 @@
   function peages(path, t) {
     const d = path.details || {}, tollArr = d.toll || [], refArr = d.street_ref || [];
     const coords = (path.points.coordinates || []).map(([lon, lat]) => [lat, lon]);
-    if (!tollArr.length || coords.length < 2) return { total: 0, segments: [] };
+    if (!tollArr.length || coords.length < 2) return { total: 0, segments: [], routes: [] };
     const fr = new Set([0, coords.length - 1]);
     tollArr.forEach(([s, e]) => { fr.add(s); fr.add(e); });
     refArr.forEach(([s, e]) => { fr.add(s); fr.add(e); });
     const b = [...fr].sort((x, y) => x - y);
     const at = (arr, i) => { const e = arr.find(([s, f]) => i >= s && i < f); return e ? e[2] : null; };
     let total = 0, cur = [], last;
-    const segments = [];
+    const segments = [], routes = new Map();
     for (let k = 0; k < b.length - 1; k++) {
       const s = b[k], e = b[k + 1];
       if (e <= s) continue;
@@ -106,15 +108,19 @@
         const num = at(refArr, s) || '?', info = t.get(norm(num));
         let km = 0;
         for (let i = s; i < e; i++) km += global.LWB.energie.hav(coords[i], coords[i + 1]);
-        if (info && info.forfait) { if (num !== last) total += info.coutTotal; }
-        else if (info) total += km * info.coutKm;
+        let cout = 0;
+        if (info && info.forfait) { if (num !== last) cout = info.coutTotal; }
+        else if (info) cout = km * info.coutKm;
+        total += cout;
+        const r = routes.get(num) || { route: num, km: 0, cout: 0, ouvrage: info ? info.ouvrage : '', connu: !!info };
+        r.km += km; r.cout += cout; routes.set(num, r);
         const sub = coords.slice(s, e + 1);
         if (num === last && cur.length) cur.push(...sub.slice(1)); else { if (cur.length > 1) segments.push(cur); cur = sub; }
         last = num;
       } else { if (cur.length > 1) segments.push(cur); cur = []; last = undefined; }
     }
     if (cur.length > 1) segments.push(cur);
-    return { total, segments };
+    return { total, segments, routes: [...routes.values()] };
   }
 
   global.LWB.routage = { chercher, calculer, chargerTarifs, peages };

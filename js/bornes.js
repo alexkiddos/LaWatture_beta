@@ -171,7 +171,8 @@
             const row = r.data, st = parPdc.get(String(row.id_pdc_itinerance || '').trim());
             if (!st) return;
             let a = acc.get(st.id);
-            if (!a) { a = { libres: 0, enService: 0, connus: 0, total: st.n, h: '' }; acc.set(st.id, a); }
+            if (!a) { a = { libres: 0, enService: 0, connus: 0, total: st.n, h: '', pdcs: [] }; acc.set(st.id, a); }
+            a.pdcs.push({ id: String(row.id_pdc_itinerance || '').trim(), etat: row.etat_pdc || '', occ: row.occupation_pdc || '', h: (row.horodatage || '').slice(0, 16).replace('T', ' ') });
             const etat = String(row.etat_pdc || '').trim().toLowerCase(), occ = String(row.occupation_pdc || '').trim().toLowerCase();
             a.connus++;
             const ok = EN_SERVICE.includes(etat);

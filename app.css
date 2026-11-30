@@ -236,3 +236,87 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-
 .dispo { font-size: .78rem; font-weight: 600; color: var(--ok); }
 .dispo.ko { color: var(--danger); }
 body:not([data-mode="rouler"]) .map-btn.rouler-only { display: none; }
+
+/* ---------- Parité GeoRouter : points, tronçons, péages ---------- */
+.pt-pin { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: #fff; font: 700 12px 'Inter', sans-serif; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: grab; }
+.pt-start { background: #2ecc71; }
+.pt-via { background: #e67e22; }
+.pt-end { background: #0B72E7; }
+.pass-pin { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #e67e22; box-shadow: 0 1px 3px rgba(0,0,0,.4); cursor: grab; }
+.vias li.is-pass .nom { color: var(--muted); font-style: italic; }
+.vias li button[data-a="kind"] { font-size: .8rem; }
+.leg { font-size: .78rem; color: var(--muted); padding: 2px 0 2px 34px; }
+.leg-node { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.leg-node .ico { width: 24px; text-align: center; flex: none; }
+.leg-node b { display: block; font-size: .9rem; }
+.leg-node small { color: var(--muted); font-size: .78rem; }
+.leg-node > span:nth-child(2) { flex: 1; min-width: 0; }
+.leg-node .cum { font-size: .78rem; color: var(--muted); white-space: nowrap; }
+.toll-row { display: grid; grid-template-columns: 52px 1fr auto auto; gap: 8px; font-size: .84rem; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.toll-row span:nth-child(2) { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pop .pop-link { display: block; text-align: center; border: 1px solid #C3C4CB; border-radius: 8px; padding: 7px 8px; font: 600 12px 'Inter', sans-serif; color: #0B72E7; text-decoration: none; }
+.st-pop button:disabled { color: #888; border-style: dashed; cursor: default; }
+details.card summary { cursor: pointer; font-weight: 600; font-size: .9rem; }
+
+/* ---------- Parité Roadbook : curseur, onglets, listes ---------- */
+.user-puck { width: 46px; height: 46px; position: relative; pointer-events: none; }
+.user-puck-acc { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(11,114,231,.12); border: 1px solid rgba(11,114,231,.35); display: none; }
+.user-puck-inner { position: absolute; inset: 0; transition: transform .2s; }
+.user-puck-svg { position: absolute; inset: 0; width: 46px; height: 46px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.45)); }
+.user-puck-disc { fill: #0B72E7; transition: fill .3s; }
+.user-puck.st-off .user-puck-disc { fill: #F5A524; }
+.user-puck.st-poor .user-puck-disc { fill: #8B8B93; }
+.user-puck-halo { position: absolute; inset: -8px; border-radius: 50%; background: rgba(11,114,231,.25); opacity: 0; }
+@media (prefers-reduced-motion: no-preference) { .user-puck.pulse .user-puck-halo { animation: puckPulse 2s ease-out infinite; } }
+@keyframes puckPulse { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
+.map-btn.sim-on { color: var(--accent); }
+.map-btn.small-txt { font-size: .7rem; font-weight: 700; }
+.nav-tabs { margin: 2px 0 12px; }
+.maneuver.near .maneuver-dist { color: var(--danger); }
+.maneuver.mid .maneuver-dist { color: var(--warn); }
+.timeline li { cursor: pointer; }
+.timeline li.next { background: var(--panel); border-radius: 10px; padding-left: 8px; font-weight: 600; }
+.timeline li.next.near .km { color: var(--danger); font-weight: 700; }
+.timeline li.next.mid .km { color: var(--warn); font-weight: 700; }
+.segmented.small button { font-size: .78rem; padding: 7px 0; }
+.live-fresh { display: block; width: 100%; text-align: left; border: 1px dashed var(--line-strong); background: transparent; border-radius: 10px; padding: 8px 12px; font-size: .8rem; color: var(--muted); margin-bottom: 8px; cursor: pointer; }
+.filters summary { font-size: .85rem; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.op-chips button { border: 1px solid var(--line-strong); background: var(--card-bg); border-radius: 999px; padding: 5px 10px; font-size: .76rem; font-weight: 600; cursor: pointer; color: var(--muted); }
+.op-chips button.on { border-color: var(--accent); color: var(--accent); }
+.st-card { display: grid; grid-template-columns: 74px 1fr auto; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin-bottom: 8px; cursor: pointer; }
+.st-card.is-stage { border-color: #12965B; box-shadow: inset 3px 0 0 #12965B; }
+.st-card .nav-col { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.st-card .dist { font: 700 1.05rem 'Space Grotesk', sans-serif; }
+.st-card .det { font-size: .7rem; color: var(--muted); }
+.soc-mini { font-size: .72rem; font-weight: 700; border-radius: 999px; padding: 1px 7px; background: var(--panel-2); }
+.soc-mini.low { color: #fff; background: var(--danger); }
+.soc-mini.mid { color: var(--warn); }
+.stage-badge { font-size: .66rem; font-weight: 700; color: #fff; background: #12965B; border-radius: 999px; padding: 1px 7px; }
+.st-card .info { min-width: 0; }
+.st-card .info b { display: block; font-size: .9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-card .info small { display: block; color: var(--muted); font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-card .tech { text-align: right; font-size: .8rem; font-weight: 700; }
+.st-card .tech small { display: block; font-size: .72rem; }
+.dispo-ok { color: var(--ok); } .dispo-warn { color: var(--warn); } .dispo-alert { color: var(--danger); } .dispo-na { color: var(--muted); }
+.pdc-table { grid-column: 1 / -1; width: 100%; font-size: .72rem; border-collapse: collapse; }
+.pdc-table td, .pdc-table th { padding: 3px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+.trip-leg { font-size: .78rem; color: var(--muted); padding: 4px 0 4px 38px; }
+.trip-node { display: flex; align-items: center; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); cursor: pointer; }
+.trip-node.is-next { border-color: var(--accent); }
+.trip-node.is-stage { box-shadow: inset 3px 0 0 #12965B; }
+.trip-node .tn-ico { width: 26px; text-align: center; font-size: 1.1rem; flex: none; }
+.trip-node .tn-main { flex: 1; min-width: 0; }
+.trip-node .tn-title { font-weight: 600; font-size: .9rem; }
+.trip-node .tn-sub { font-size: .76rem; color: var(--muted); }
+.trip-node .tn-right { text-align: right; font-size: .8rem; white-space: nowrap; }
+.trip-node .tn-right b { display: block; font: 700 .95rem 'Space Grotesk', sans-serif; }
+.stops .dep-step { margin: 8px 0 0 36px; gap: 6px; font-size: .82rem; color: var(--muted); }
+.stops .dep-step span { flex: none; }
+.stops .dep-step button { width: 40px; height: 32px; }
+.stops .dep-step b { flex: none; min-width: 52px; font-size: 1rem; color: var(--ink); }
+.stops .dep-step button.auto { width: auto; padding: 0 10px; font-size: .78rem; color: var(--accent); }
+
+/* Les menus passent au-dessus des marqueurs */
+.maplibregl-popup { z-index: 20; }

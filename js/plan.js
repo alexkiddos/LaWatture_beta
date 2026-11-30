@@ -53,7 +53,9 @@
     const socDep = o.socDepart != null ? o.socDepart : 80;
     const resA = o.reserveArret != null ? o.reserveArret : 10, resD = o.reserveDest != null ? o.reserveDest : 10;
     const arretMin = o.arretMin != null ? o.arretMin : 4, vDet = o.detourKmh || 50, petit = o.petitSite != null ? o.petitSite : 5;
-    const forces = o.forces || new Set(), bannis = o.bannis || new Set();
+    const forces = new Set(o.forces || []), bannis = o.bannis || new Set();
+    const depForce = o.depForce || {};                 // id station -> SoC de fin de charge imposé
+    Object.keys(depForce).forEach((id) => forces.add(id));
     const batt = veh.battKwh, fact = veh.facteur || 1;
     const flat = (d) => d * E.consoA(veh, vDet) / 100 * fact;
     const eAt = (km) => E.aKm(t, en.cum, km), sAt = (km) => E.aKm(t, t.sec, km);
@@ -62,6 +64,7 @@
     const nodes = [{ km: 0, dKm: 0, start: true }, ...cands, { km: t.totalKm, dKm: 0, end: true }];
     const N = nodes.length, END = N - 1;
     const estForce = nodes.map((n) => !!(n.st && forces.has(n.st.id)));
+    const forcesAbsentes = [...forces].filter((id) => !nodes.some((n) => n.st && n.st.id === id));
     // Plus proche station imposée après chaque nœud (on ne peut pas la sauter)
     const prochaineForcee = new Array(N).fill(END);
     for (let i = N - 2; i >= 0; i--) prochaineForcee[i] = estForce[i + 1] ? i + 1 : prochaineForcee[i + 1];
@@ -87,8 +90,9 @@
           }
           if (a < resA) continue;
           const fixe = arretMin + (nj.st.n <= 2 ? petit : 0);
-          for (const L of LEVELS) {
-            if (L <= a + 2) continue;
+          const dF = depForce[nj.st.id];
+          for (const L of (dF != null ? [Math.max(dF, Math.ceil(a))] : LEVELS)) {
+            if (dF == null && L <= a + 2) continue;
             const c = st.cost + dt + fixe + minutesCharge(a, L, nj.pEff, veh, nj.dc);
             const cur = best[j].get(L);
             if (!cur || c < cur.cost) best[j].set(L, { cost: c, prev: [i, s], arr: a });
@@ -106,7 +110,7 @@
     let p = final.prev;
     while (p && p[0] !== 0) {
       const [i, L] = p, rec = best[i].get(L), n = nodes[i];
-      arrets.unshift({ st: n.st, km: n.km, dKm: n.dKm, pEff: n.pEff, arr: rec.arr, dep: L, min: minutesCharge(rec.arr, L, n.pEff, veh, n.dc), force: estForce[i] });
+      arrets.unshift({ st: n.st, km: n.km, dKm: n.dKm, pEff: n.pEff, arr: rec.arr, dep: L, min: minutesCharge(rec.arr, L, n.pEff, veh, n.dc), force: estForce[i], depImpose: depForce[n.st.id] != null });
       p = rec.prev;
     }
     const chargeMin = arrets.reduce((x, a) => x + a.min, 0);

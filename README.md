@@ -20,9 +20,12 @@ Règle : l'express n'affiche aucun réglage ; tout ce qui est avancé a une vale
 - Trajet partagé gardé dans IndexedDB ; un trajet en cours (< 12 h) est repris à la réouverture
 - Profil véhicule au premier lancement : liste de modèles (valeurs indicatives) ou réglages détaillés (capacité utile, WLTP, conso à 90 km/h, masse, puissance DC max, prise) ; « Je n'ai pas de voiture électrique » masque tout ce qui concerne la batterie
 
-**Tracer (phase 2)**
+**Tracer (phase 2, parité GeoRouter)**
 - Départ modifiable (adresse ou « ma position »), destination modifiable, inversion du trajet
-- Étapes intermédiaires : ajout par recherche, par appui sur la carte ou depuis une borne ; placées automatiquement dans l'ordre de passage, réordonnables, supprimables
+- **Étapes et points de passage** : ajout par recherche, en touchant le tracé ou la carte (« ≈ x km après … »), depuis une borne ou un commerce (fond OpenStreetMap) ; bascule étape ↔ point de passage (pass_through quand tous sont des points de passage) ; ↑ ↓ ✕
+- Marqueurs D / étapes / A **déplaçables** à la main, avec menu (convertir, supprimer, partir de ma position)
+- **Détail par tronçon** (départ → étapes → arrivée, distance et durée) et **détail des péages** par autoroute
+- **Export GPX et JSON** (format GeoRouter, relu par la beta, GeoRouter et Roadbook)
 - 2–3 itinéraires au choix (GraphHopper `alternative_route`, sans étape intermédiaire) : cartes « Plus rapide / Moins cher / Plus court », tracés gris touchables sur la carte
 - Options : éviter péages / autoroutes, vitesse maximale ; coût des péages et portions payantes en magenta
 - Couche bornes ≥ 50 kW (base IRVE de data.gouv.fr, téléchargée une fois puis gardée 7 jours)
@@ -33,11 +36,18 @@ Règle : l'express n'affiche aucun réglage ; tout ce qui est avancé a une vale
 - Puissance utile = la plus basse entre la borne et la voiture (DC max du profil, 11 kW en AC) ; courbe de charge DC (pleine jusqu'à 50 %, ½ à 80 %, ~15 % à 100 %)
 - **Plan d'arrêts automatique** (programmation dynamique) : minimise route + détours + charge + temps fixe par arrêt (+ pénalité des sites de 1–2 points), en respectant l'arrivée minimale aux arrêts et à destination
 - Profil de batterie le long du trajet, détail de chaque arrêt (arrivée %, charge jusqu'à %, minutes, kW)
-- Imposer une borne (appui sur la carte) ou en éviter une, puis nouveau plan
+- Imposer une borne (appui sur la carte) ou en éviter une, **choisir la charge cible d'un arrêt** (« charger jusqu'à », retour en Auto), puis nouveau plan
 - **Aussi en express** : si la batterie ne suffit pas, les arrêts sont choisis automatiquement et comptés dans la durée
 - Au départ, l'itinéraire est recalculé **via les bornes** pour être guidé jusqu'à elles
 
-**Rouler (phase 4, repris de Roadbook VE)**
+**Rouler (phase 4 et parité Roadbook VE)**
+- **Curseur Roadbook** : disque bleu et flèche blanche couchés sur la carte (orange hors tracé, gris si GPS imprécis), cercle de précision, taille selon le zoom
+- **Suivi fluide** : le curseur avance le long du tracé entre deux positions GPS, la caméra suit image par image (regard devant, zoom selon la vitesse, +1 avant une manœuvre) ; un geste sur la carte met le suivi en pause (reprise après 8 s ou ◎), le pincement garde un écart de zoom
+- **Recadrer** : trajet restant, puis jusqu'à la prochaine étape ; **trace parcourue effacée** (réglage) ; transparence de la trace ; fond OpenStreetMap
+- **Onglets** : *Guidage* (instructions restantes, distance depuis la position), *Bornes* (prochaines bornes compatibles : distance, détour, SoC estimé à l'arrivée, puissance, points libres et détail par point de charge, filtres puissance / rayon / arrêts prévus / opérateurs), *Trajet* (étapes et recharges restantes, tronçons, heure d'arrivée, SoC, charge)
+- **Réglages du guidage** : voix, orientation, zoom selon la vitesse, trace parcourue, écart à la trace (retour auto / proposer / recalculer / rien), vitesse de simulation
+- **Simulation pour tous** (bouton ⏩ sur la carte) : 30 à 550 km/h, reprise où elle s'est arrêtée, léger bruit GPS
+- SoC : ±1 / 5 / 10, annulation du dernier relevé
 - Recollage GPS, prochaine manœuvre, heure d'arrivée (recharges et détour compris), km restants, annonces vocales, écran maintenu allumé
 - **Vue** : cap en haut (par défaut), 3D (carte inclinée) ou nord en haut — bouton CAP / 3D / N sur la carte
 - **Détours** : vers une borne (« ↪ Y aller »), un lieu cherché ou un point touché sur la carte ; trajet violet, arrêt, puis **retour vers la trace en avant** (3 points candidats à +2, +5 et +10 km, meilleure heure d'arrivée). La trace n'est jamais modifiée ; le détour s'efface une fois la trace rejointe (150 m collé à la trace)

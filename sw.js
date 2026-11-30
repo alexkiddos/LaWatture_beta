@@ -1,6 +1,6 @@
 /* Service Worker de la beta : portée ./ (dossier beta uniquement), cache propre « lwb-… ».
    Réseau d'abord, repli sur le cache hors ligne. Incrémenter CACHE_NAME à chaque modification. */
-const CACHE_NAME = 'lwb-v3';
+const CACHE_NAME = 'lwb-v4';
 const APP_SHELL = [
   './', './index.html', './app.css', './carte.css', './carte.js', './commun.js', './manifest.json',
   './js/stockage.js', './js/vehicules.js', './js/energie.js', './js/routage.js', './js/bornes.js', './js/plan.js', './js/import.js', './js/obd.js',

@@ -122,7 +122,12 @@
             <button type="button" class="btn-link" id="trAddVia">+ Ajouter une étape</button>
             <button type="button" class="btn-link" id="trReverse">⇅ Inverser</button>
           </div>
-          <p class="hint small-hint" id="trTapHint">Astuce : touchez la carte pour ajouter une étape à cet endroit.</p>
+          <p class="hint small-hint" id="trTapHint">Touchez le tracé ou la carte pour ajouter une étape ou un point de passage ; glissez un marqueur pour le déplacer.</p>
+        </div>
+
+        <div class="card" id="trLegs" hidden>
+          <div class="label" style="margin-top:0">Détail par tronçon</div>
+          <div id="trLegsList"></div>
         </div>
 
         <div id="altBlock" hidden>
@@ -138,6 +143,11 @@
             <div><b id="trEle">—</b><small>dénivelé +</small></div>
           </div>
         </div>
+
+        <details class="card" id="trTolls" hidden>
+          <summary>Détail des péages</summary>
+          <div id="trTollsList"></div>
+        </details>
 
         <div class="label">Options</div>
         <div class="card" id="optsCard">
@@ -155,7 +165,11 @@
           <label class="opt"><span>Afficher les bornes (≥ 50 kW)</span><input type="checkbox" id="optBornes" class="switch"></label>
           <div class="hint small-hint" id="bornesStatus"></div>
         </div>
-        <button type="button" class="btn" id="trImport">Importer un fichier GPX / JSON</button>
+        <div class="row-actions" style="margin-top:4px">
+          <button type="button" class="btn" id="trImport">Importer</button>
+          <button type="button" class="btn" id="trExportGpx">Exporter GPX</button>
+          <button type="button" class="btn" id="trExportJson">Exporter JSON</button>
+        </div>
 
         <button type="button" class="btn btn-primary btn-big" id="trNext">Bornes et recharge →</button>
         <button type="button" class="btn-link" id="trGo">Démarrer sans plan de recharge</button>
@@ -204,18 +218,58 @@
 
       <!-- ===================== ROULER ===================== -->
       <section class="view" data-view="rouler">
-        <div class="card">
-          <label class="search small" for="detourInput">
-            <span aria-hidden="true">↪</span>
-            <input id="detourInput" type="search" placeholder="Faire un détour : un lieu, une adresse…" autocomplete="off">
-          </label>
-          <ul class="suggestions" id="detourSugg"></ul>
-          <p class="hint small-hint">Ou touchez la carte ou une borne. Après l'arrêt, le retour se fait vers la trace, plus loin devant.</p>
-          <button type="button" class="btn-link left" id="rejoinBtn">↩ Rejoindre la trace maintenant</button>
+        <div class="segmented nav-tabs" id="navTabs" role="tablist">
+          <button type="button" data-v="guidage" class="active">Guidage</button><button type="button" data-v="bornes">Bornes</button><button type="button" data-v="trajet">Trajet</button>
         </div>
 
-        <div class="label">À venir</div>
-        <ul class="timeline" id="timeline"></ul>
+        <div class="nav-tab" data-tab="guidage">
+          <div class="card">
+            <label class="search small" for="detourInput">
+              <span aria-hidden="true">↪</span>
+              <input id="detourInput" type="search" placeholder="Faire un détour : un lieu, une adresse…" autocomplete="off">
+            </label>
+            <ul class="suggestions" id="detourSugg"></ul>
+            <p class="hint small-hint">Ou touchez la carte, une borne ou un commerce (fond OpenStreetMap). Après l'arrêt, le retour se fait vers la trace, plus loin devant.</p>
+            <button type="button" class="btn-link left" id="rejoinBtn">↩ Rejoindre la trace maintenant</button>
+          </div>
+          <ul class="timeline" id="timeline"></ul>
+        </div>
+
+        <div class="nav-tab" data-tab="bornes" hidden>
+          <button type="button" class="live-fresh" id="liveFresh"></button>
+          <details class="card filters" id="stFilters">
+            <summary id="stFiltersSum">Filtres</summary>
+            <div class="opt-col"><span>Puissance minimale</span>
+              <div class="segmented" id="stPmin"><button type="button" data-v="0">Toutes</button><button type="button" data-v="50">50 kW</button><button type="button" data-v="100">100 kW</button><button type="button" data-v="150">150 kW</button></div></div>
+            <div class="opt-col"><span>Rayon autour de la trace</span>
+              <div class="segmented" id="stRayon"><button type="button" data-v="1">1 km</button><button type="button" data-v="3">3 km</button><button type="button" data-v="5">5 km</button><button type="button" data-v="10">10 km</button></div></div>
+            <div class="opt-col"><span>Bornes affichées</span>
+              <div class="segmented" id="stEtapes"><button type="button" data-v="0">Toutes</button><button type="button" data-v="1">Arrêts prévus</button></div></div>
+            <div class="opt-col"><span>Opérateurs</span><div class="op-chips" id="stOps"></div></div>
+          </details>
+          <div id="stationList"></div>
+        </div>
+
+        <div class="nav-tab" data-tab="trajet" hidden>
+          <div id="tripList"></div>
+        </div>
+
+        <details class="card" id="navSettings">
+          <summary>Réglages du guidage</summary>
+          <div class="opt-col"><span>Annonces vocales</span>
+            <div class="segmented" id="rgVoix"><button type="button" data-v="1">Oui</button><button type="button" data-v="0">Non</button></div></div>
+          <div class="opt-col"><span>Orientation de la carte</span>
+            <div class="segmented" id="rgVue"><button type="button" data-v="cap">Cap en haut</button><button type="button" data-v="3d">3D</button><button type="button" data-v="nord">Nord en haut</button></div></div>
+          <div class="opt-col"><span>Zoom selon la vitesse</span>
+            <div class="segmented" id="rgZoom"><button type="button" data-v="1">Oui</button><button type="button" data-v="0">Non (zoom fixe)</button></div></div>
+          <div class="opt-col"><span>Trace déjà parcourue</span>
+            <div class="segmented" id="rgEffacer"><button type="button" data-v="1">Effacée</button><button type="button" data-v="0">Gardée</button></div></div>
+          <div class="opt-col"><span>Si je quitte la trace (sortie ratée, route barrée…)</span>
+            <div class="segmented" id="optHorsTrace"><button type="button" data-v="auto">Retour auto</button><button type="button" data-v="ask">Proposer</button><button type="button" data-v="recalculer">Recalculer</button><button type="button" data-v="off">Rien</button></div></div>
+          <div class="opt-col"><span>Simulation du trajet (vitesse)</span>
+            <div class="segmented small" id="rgSim"><button type="button" data-v="50">50</button><button type="button" data-v="90">90</button><button type="button" data-v="130">130</button><button type="button" data-v="220">220</button><button type="button" data-v="550">550</button></div>
+            <button type="button" class="btn" id="simBtn" style="margin-top:6px">▶ Simuler le trajet</button></div>
+        </details>
 
         <div class="label" id="battLabel">Batterie</div>
         <div class="card" id="battCard">
@@ -233,11 +287,6 @@
             <button type="button" class="btn-link left" id="obdCalReset">Réinitialiser le calage</button>
           </div>
           <p class="hint small-hint">Dongle ELM327 Bluetooth LE, requêtes de la Fiat 500e 2020+. Chrome sur Android (ou Bluefy sur iPhone).</p>
-        </div>
-
-        <div class="label">Si je quitte l'itinéraire</div>
-        <div class="card">
-          <div class="segmented" id="optHorsTrace"><button type="button" data-v="rejoindre">Rejoindre la trace</button><button type="button" data-v="recalculer">Recalculer jusqu'à l'arrivée</button></div>
         </div>
 
         <div class="row-actions">
@@ -283,9 +332,10 @@
     <div class="dialog-box" role="dialog" aria-modal="true" aria-labelledby="socTitle">
       <h2 id="socTitle">Batterie affichée par la voiture</h2>
       <div class="stepper big" id="socStep">
-        <button type="button" data-d="-5">−5</button><button type="button" data-d="-1">−1</button><b id="socStepVal">—</b><button type="button" data-d="1">+1</button><button type="button" data-d="5">+5</button>
+        <button type="button" data-d="-10">−10</button><button type="button" data-d="-5">−5</button><button type="button" data-d="-1">−1</button><b id="socStepVal">—</b><button type="button" data-d="1">+1</button><button type="button" data-d="5">+5</button><button type="button" data-d="10">+10</button>
       </div>
-      <p class="hint">La prévision repart de cette valeur.</p>
+      <p class="hint">La prévision repart de cette valeur ; les relevés successifs servent à apprendre la consommation réelle.</p>
+      <button type="button" class="btn-link left" id="socUndo" hidden>Annuler le dernier relevé</button>
       <div class="dialog-actions">
         <button type="button" class="btn-link" id="socCancel">Annuler</button>
         <button type="button" class="btn btn-primary" id="socSave">Valider</button>

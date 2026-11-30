@@ -44,13 +44,14 @@
     onTap: (st) => { const o = ['low', 'mid', 'high']; sheetCtl.set(o[(o.indexOf(st) + 1) % 3]); },
   });
   map = LW.map('map', { minZoom: 2, maxZoom: 19 });
+  global.LWB.carte = map;
   sheetCtl.refresh();
   requestAnimationFrame(() => { map.invalidateSize(); map.fitBounds(LW.latLngBounds([41.3, -5.2], [51.1, 9.6]), { padding: [10, 10] }); });
 
   const altLayer = LW.geojson({ id: 'alts', before: 'top', z: 380, layers: [
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8B8B93', 'line-width': 14, 'line-opacity': 0 } },
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8B8B93', 'line-width': 5, 'line-opacity': 0.75 } }] });
-  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: '#0B72E7', weight: 6 });
+  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: '#0B72E7', weight: 6, opacity: ls.get('opacite', 1) });
   const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: '#E0218A', weight: 4 });
   const cercles = () => [
     { type: 'circle', paint: { 'circle-radius': ['+', ['get', 'r'], 8], 'circle-opacity': 0, 'circle-stroke-opacity': 0 } },
@@ -59,24 +60,79 @@
   let mStart = null, mEnd = null, viaMarkers = [], stopMarkers = [];
   const FC = (features) => ({ type: 'FeatureCollection', features });
 
+  // Boutons de carte : position / recentrer ; en route : recadrer, orientation, simulation (+ vitesse)
+  const btnCarte = {};
+  const LIB_VUE = { cap: 'CAP', '3d': '3D', nord: 'N' };
   map.addControl(LW.control('topright', () => {
     const g = LW.el('div', 'maplibregl-ctrl-group nav-ctrl');
     const b = LW.el('a', 'map-btn', g);
-    b.title = 'Recentrer'; b.setAttribute('aria-label', b.title);
+    b.title = 'Ma position / reprendre le suivi'; b.setAttribute('aria-label', b.title);
     b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
-    b.onclick = (e) => { e.stopPropagation(); if (mode === 'rouler') NAV.recentrer(); else cadrer(); };
-    const v = LW.el('a', 'map-btn rouler-only', g);
-    const libVue = { cap: 'CAP', '3d': '3D', nord: 'N' };
-    v.title = 'Vue : cap en haut, 3D, nord en haut'; v.setAttribute('aria-label', v.title);
-    v.textContent = libVue[NAV.vue()];
-    v.onclick = (e) => { e.stopPropagation(); v.textContent = libVue[NAV.changerVue()]; };
-    if (DEBUG) {
-      const s = LW.el('a', 'map-btn', g);
-      s.title = 'Simuler le trajet'; s.textContent = 'SIM';
-      s.onclick = (e) => { e.stopPropagation(); const on = NAV.simuler(6); s.style.color = on ? 'var(--accent)' : ''; };
-    }
+    b.onclick = (e) => { e.stopPropagation(); if (mode === 'rouler') NAV.recentrer(); else if (derniereFix) map.setView(derniereFix, 14); else maPosition().then((p) => map.setView(p, 14)).catch(() => toast('Position introuvable.', 'error')); };
+    const r = LW.el('a', 'map-btn', g);
+    r.title = 'Recadrer : itinéraire entier (en route : trajet restant, puis jusqu\'à la prochaine étape)'; r.setAttribute('aria-label', r.title);
+    r.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
+    r.onclick = (e) => { e.stopPropagation(); if (mode === 'rouler') { const l = NAV.recadrer(); if (l) toast('Vue : ' + l + '. Touchez ◎ pour reprendre le suivi.'); } else cadrer(); };
+    const v = btnCarte.vue = LW.el('a', 'map-btn small-txt rouler-only', g);
+    v.title = 'Orientation : cap en haut, 3D, nord en haut'; v.setAttribute('aria-label', v.title);
+    v.onclick = (e) => { e.stopPropagation(); NAV.changerVue(); };
+    const s = btnCarte.sim = LW.el('a', 'map-btn rouler-only', g);
+    s.title = 'Simuler le trajet sur la trace'; s.setAttribute('aria-label', s.title);
+    s.innerHTML = '<svg viewBox="0 0 24 24"><path d="M13 6l6 6-6 6M5 6l6 6-6 6"/></svg>';
+    s.onclick = (e) => { e.stopPropagation(); basculerSimulation(); };
+    const sv = btnCarte.simV = LW.el('a', 'map-btn small-txt rouler-only', g);
+    sv.title = 'Vitesse de simulation (km/h) : appui pour changer'; sv.hidden = true;
+    sv.onclick = (e) => { e.stopPropagation(); sv.textContent = NAV.vitesseSim(); majReglagesUI(); };
+    majBoutonsCarte();
     return g;
   }));
+  function majBoutonsCarte() {
+    if (btnCarte.vue) btnCarte.vue.textContent = LIB_VUE[NAV.vue()] || 'CAP';
+    const on = NAV.simActive();
+    if (btnCarte.sim) btnCarte.sim.classList.toggle('sim-on', on);
+    if (btnCarte.simV) { btnCarte.simV.hidden = !on; btnCarte.simV.textContent = NAV.reglage.simVitesse(); }
+    if ($('simBtn')) $('simBtn').textContent = on ? '■ Arrêter la simulation' : '▶ Simuler le trajet';
+  }
+  function basculerSimulation() {
+    if (mode !== 'rouler') return;
+    const on = NAV.simuler();
+    if (on) { sheetCtl.set('low'); toast(`Simulation à ${NAV.reglage.simVitesse()} km/h (touchez la vitesse pour la changer).`); }
+    majBoutonsCarte();
+  }
+  // Transparence de la trace et du détour
+  LW.opacityControl(map, 'topright', (v) => { routeLine.setStyle({ opacity: v }); NAV.opacite(v); ls.set('opacite', v); }, ls.get('opacite', 1));
+
+  // Fond de carte : LaWatture (jour / nuit) <-> OpenStreetMap avec points d'intérêt
+  map.addControl(LW.control('topright', () => {
+    const g = LW.el('div', 'maplibregl-ctrl-group');
+    const b = LW.el('a', 'map-btn', g);
+    b.title = 'Fond de carte : LaWatture / OpenStreetMap (commerces, services)'; b.setAttribute('aria-label', b.title);
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>';
+    const maj = () => { b.style.color = map.getFond() === 'osm' ? 'var(--accent)' : ''; };
+    b.onclick = (e) => { e.stopPropagation(); map.setFond(map.getFond() === 'osm' ? 'lawatture' : 'osm'); };
+    map.on('fondchange', (e) => { maj(); if (e.fond === 'osm') toast('Fond OpenStreetMap : zoomez sur une ville, touchez un commerce ou un service.'); });
+    setTimeout(maj, 0);
+    return g;
+  }));
+  // Point d'intérêt touché (fond OpenStreetMap)
+  map.on('poiclick', (e) => {
+    const nom = e.name || e.type || "Point d'intérêt";
+    const el = document.createElement('div');
+    el.className = 'st-pop';
+    el.innerHTML = '<b></b><small></small><div class="acts"></div>';
+    el.querySelector('b').textContent = nom;
+    el.querySelector('small').textContent = e.name && e.type ? e.type : '';
+    const btn = (txt, fn) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.onclick = () => { map.closePopup(); fn(); }; el.querySelector('.acts').appendChild(x); };
+    const p = { nom, lat: e.latlng.lat, lng: e.latlng.lng };
+    if (mode === 'rouler') btn('↪ Y aller (détour)', () => NAV.detourVers(p));
+    else if (mode === 'tracer' && trajet && trajet.gh && !trajet.importe) { btn('+ Ajouter comme étape', () => ajouterVia(Object.assign({ kind: 'stop' }, p))); btn('〰️ Point de passage', () => ajouterVia(Object.assign({ kind: 'pass' }, p))); }
+    else btn('Y aller', () => choisirDestination(p));
+    const a = document.createElement('a'); a.className = 'pop-link'; a.textContent = '📍 Ouvrir dans l\'appli GPS'; a.href = urlGps(p.lat, p.lng); a.target = '_blank'; a.rel = 'noopener';
+    el.querySelector('.acts').appendChild(a);
+    LW.popup({ maxWidth: 240 }).setLatLng(e.latlng).setContent(el).openOn(map);
+  });
+  const urlGps = (lat, lng) => /android/i.test(navigator.userAgent) ? `geo:${lat},${lng}?q=${lat},${lng}` : /iphone|ipad/i.test(navigator.userAgent) ? `https://maps.apple.com/?daddr=${lat},${lng}` : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+  const urlRechercheBorne = (st) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([st.op, st.adr, 'borne de recharge électrique'].filter(Boolean).join(' '))}`;
 
   function cadrer() {
     const path = trajet && trajet.gh && trajet.gh.paths[0];
@@ -97,14 +153,41 @@
     const alts = (mode === 'tracer' && trajet.gh.paths.length > 1) ? trajet.gh.paths.slice(1) : [];
     altLayer.setData(FC(alts.map((a, k) => ({ type: 'Feature', properties: { i: k + 1 }, geometry: { type: 'LineString', coordinates: a.points.coordinates.map((c) => [c[0], c[1]]) } }))));
     if (alts.length) altLayer.addTo(map); else altLayer.remove();
-    mStart = LW.marker(coords[0], { html: '<div class="pin-marker pin-start"></div>', zIndex: 3, interactive: false }).addTo(map);
-    mEnd = LW.marker(coords[coords.length - 1], { html: '<div class="pin-marker pin-end"></div>', zIndex: 3, interactive: false }).addTo(map);
-    (trajet.vias || []).forEach((v, k) => viaMarkers.push(LW.marker([v.lat, v.lng], { html: `<div class="via-marker">${k + 1}</div>`, zIndex: 4, interactive: false }).addTo(map)));
+    const editable = mode === 'tracer' && !trajet.importe;
+    const pDep = trajet.depart || null, pFin = trajet.dest;
+    mStart = LW.marker(pDep ? [pDep.lat, pDep.lng] : coords[0], { html: '<div class="pt-pin pt-start">D</div>', zIndex: 3, draggable: editable }).addTo(map);
+    mEnd = LW.marker(trajet.importe ? coords[coords.length - 1] : [pFin.lat, pFin.lng], { html: '<div class="pt-pin pt-end">A</div>', zIndex: 3, draggable: editable }).addTo(map);
+    let nEtape = 0;
+    (trajet.vias || []).forEach((v, k) => {
+      const pass = v.kind === 'pass';
+      if (!pass) nEtape++;
+      const m = LW.marker([v.lat, v.lng], { html: pass ? '<div class="pass-pin"></div>' : `<div class="pt-pin pt-via">${nEtape}</div>`, zIndex: 4, draggable: editable }).addTo(map);
+      if (editable) {
+        m.on('dragend', () => deplacerPoint('via', m.getLatLng(), k));
+        m.on('click', () => menuPoint('via', k, m.getLatLng()));
+      }
+      viaMarkers.push(m);
+    });
+    if (editable) {
+      mStart.on('dragend', () => deplacerPoint('depart', mStart.getLatLng()));
+      mEnd.on('dragend', () => deplacerPoint('dest', mEnd.getLatLng()));
+      mStart.on('click', () => menuPoint('depart', 0, mStart.getLatLng()));
+      mEnd.on('click', () => menuPoint('dest', 0, mEnd.getLatLng()));
+    }
     dessinerArrets();
     // Cadrage après le mouvement de la feuille (la marge basse de la carte change avec elle)
     if (fit) setTimeout(cadrer, 350);
   }
-  altLayer.on('click', (e) => { const i = e.feature && e.feature.properties.i; if (i) choisirAlternative(+i); });
+  // Touché près du tracé choisi (les tracés se superposent souvent) : ajout d'une étape plutôt que changement d'itinéraire
+  altLayer.on('click', (e) => {
+    if (mode === 'tracer' && trajet && trajet.gh && !trajet.importe) {
+      const t = E.trace(trajet.gh.paths[0]);
+      let d = Infinity; for (let i = 0; i < t.pts.length; i++) d = Math.min(d, E.hav([e.latlng.lat, e.latlng.lng], t.pts[i]));
+      const mPerPx = 40075016.686 * Math.cos(e.latlng.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+      if (d * 1000 < 14 * mPerPx) { popupAjout(e.latlng); return; }
+    }
+    const i = e.feature && e.feature.properties.i; if (i) choisirAlternative(+i);
+  });
 
   // Arrêts recharge (plan, ou itinéraire en route) : marqueurs numérotés
   function dessinerArrets() {
@@ -155,7 +238,10 @@
         }
       }
       const pts = [pointDepart(), ...(trajet.vias || []), trajet.dest];
-      trajet.gh = await R.calculer(pts, trajet.options || options(), pts.length === 2);
+      const vias = trajet.vias || [];
+      const toutPassage = vias.length > 0 && vias.every((v) => v.kind === 'pass');
+      trajet.gh = await R.calculer(pts, trajet.options || options(), pts.length === 2, toutPassage);
+      marquerPointsDePassage(trajet.gh, vias);
       delete trajet.ghBase; delete trajet.arretsRoute;
       if (trajet.socDepart == null) trajet.socDepart = V.soc();
       sauver();
@@ -166,6 +252,15 @@
     } catch (e) {
       toast('Erreur : ' + e.message, 'error');
     } finally { $('loading').hidden = true; }
+  }
+
+  // Les points de passage ne sont pas des arrêts : leur « étape atteinte » (signe 5) devient une simple continuation
+  function marquerPointsDePassage(gh, vias) {
+    (gh.paths || []).forEach((p) => {
+      const via5 = (p.instructions || []).filter((x) => x.sign === 5);
+      if (via5.length !== vias.length) return;
+      via5.forEach((x, i) => { if (vias[i].kind === 'pass') { x.sign = 0; x.text = 'Point de passage : continuez'; x.pass = true; } });
+    });
   }
 
   function bilan() {
@@ -197,7 +292,7 @@
     // Bornes hors service d'après les disponibilités en direct : écartées (sauf si imposées)
     const horsService = cands.filter((c) => B.horsService(c.st.id) && !r.forces.includes(c.st.id)).map((c) => c.st.id);
     plan = P.planifier(b.t, b.en, b.veh, cands, { socDepart: trajet.socDepart, reserveArret: r.arret, reserveDest: r.dest,
-      forces: new Set(r.forces), bannis: new Set(r.bannis.concat(horsService)) });
+      forces: new Set(r.forces), bannis: new Set(r.bannis.concat(horsService)), depForce: r.dep || {} });
     plan.tous = cands; plan.horsService = horsService.length;
     planEtat = 'ok';
     // Disponibilités en direct des bornes du couloir (au plus toutes les 10 min) : nouveau plan si l'une des bornes retenues est hors service
@@ -271,18 +366,28 @@
     ul.innerHTML = '';
     (trajet.vias || []).forEach((v, k) => {
       const li = document.createElement('li');
-      li.innerHTML = `<span class="num">${k + 1}</span><span class="nom"></span><button type="button" data-a="up" aria-label="Monter">↑</button><button type="button" data-a="del" aria-label="Retirer">✕</button>`;
-      li.querySelector('.nom').textContent = v.nom;
-      const up = li.querySelector('[data-a="up"]'), del = li.querySelector('[data-a="del"]');
-      up.disabled = k === 0 || !!trajet.importe; del.hidden = !!trajet.importe;
-      up.onclick = () => { const a = trajet.vias; [a[k - 1], a[k]] = [a[k], a[k - 1]]; calculer({ sansCadrage: true }); };
-      del.onclick = () => { trajet.vias.splice(k, 1); calculer({ sansCadrage: true }); };
+      const pass = v.kind === 'pass';
+      li.className = pass ? 'is-pass' : '';
+      li.innerHTML = `<span class="num">${pass ? '〰' : numeroEtape(k)}</span><span class="nom"></span>`
+        + `<button type="button" data-a="kind" title="${pass ? 'Point de passage : convertir en étape' : 'Étape : convertir en point de passage'}">${pass ? '📍' : '〰️'}</button>`
+        + `<button type="button" data-a="up" aria-label="Monter">↑</button><button type="button" data-a="down" aria-label="Descendre">↓</button><button type="button" data-a="del" aria-label="Retirer">✕</button>`;
+      li.querySelector('.nom').textContent = (pass ? 'Passage · ' : '') + v.nom;
+      const q = (a) => li.querySelector(`[data-a="${a}"]`);
+      const n = trajet.vias.length;
+      q('up').disabled = k === 0; q('down').disabled = k === n - 1;
+      ['up', 'down', 'del', 'kind'].forEach((a) => { q(a).hidden = !!trajet.importe; });
+      q('up').onclick = () => { const a = trajet.vias; [a[k - 1], a[k]] = [a[k], a[k - 1]]; calculer({ sansCadrage: true }); };
+      q('down').onclick = () => { const a = trajet.vias; [a[k + 1], a[k]] = [a[k], a[k + 1]]; calculer({ sansCadrage: true }); };
+      q('del').onclick = () => { trajet.vias.splice(k, 1); calculer({ sansCadrage: true }); };
+      q('kind').onclick = () => basculerType(k);
       ul.appendChild(li);
     });
     $('trTime').textContent = fmtDuree(b.t.totalS);
     $('trKm').textContent = fmtKm(b.t.totalKm);
     $('trToll').textContent = fmtEuro(b.peage.total);
     $('trEle').textContent = b.path.ascend ? `${Math.round(b.path.ascend)} m` : '—';
+    afficherTroncons(b);
+    afficherPeages(b);
     // Alternatives
     const paths = trajet.gh.paths;
     $('altBlock').hidden = paths.length < 2;
@@ -305,6 +410,34 @@
     $('trNext').hidden = !b.veh;
     $('trGo').textContent = b.veh ? 'Démarrer sans plan de recharge' : 'Démarrer →';
     $('trGo').className = b.veh ? 'btn-link' : 'btn btn-primary btn-big';
+  }
+
+  const numeroEtape = (k) => (trajet.vias || []).slice(0, k + 1).filter((v) => v.kind !== 'pass').length;
+  // Départ, étapes (hors points de passage) et arrivée, avec distance et durée de chaque tronçon
+  function afficherTroncons(b) {
+    const etapes = (trajet.vias || []).map((v, k) => ({ v, k })).filter((x) => x.v.kind !== 'pass');
+    const box = $('trLegs');
+    if (!etapes.length || trajet.importe) { box.hidden = true; return; }
+    const nodes = [{ titre: 'Départ', nom: trajet.depart ? trajet.depart.nom : 'Ma position', km: 0 }]
+      .concat(etapes.map((x, i) => ({ titre: `Étape ${i + 1}`, nom: x.v.nom, km: kmSurTrace(b.t, x.v) })))
+      .concat([{ titre: 'Arrivée', nom: trajet.dest.nom, km: b.t.totalKm }]);
+    let html = '';
+    nodes.forEach((n, i) => {
+      if (i > 0) {
+        const p = nodes[i - 1];
+        html += `<div class="leg">↓ ${fmtKm(Math.max(0, n.km - p.km))} · ${fmtDuree(Math.max(0, E.aKm(b.t, b.t.sec, n.km) - E.aKm(b.t, b.t.sec, p.km)))}</div>`;
+      }
+      html += `<div class="leg-node"><span class="ico">${i === 0 ? '📍' : i === nodes.length - 1 ? '🏁' : '⚑'}</span><span><b>${n.titre}</b><small>${esc(n.nom)}</small></span><span class="cum">${fmtKm(n.km)} · ${fmtDuree(E.aKm(b.t, b.t.sec, n.km))}</span></div>`;
+    });
+    $('trLegsList').innerHTML = html;
+    box.hidden = false;
+  }
+  function afficherPeages(b) {
+    const box = $('trTolls'), r = (b.peage.routes || []).filter((x) => x.km > 0.05);
+    if (!r.length) { box.hidden = true; return; }
+    box.hidden = false;
+    $('trTollsList').innerHTML = r.map((x) => `<div class="toll-row"><b>${esc(x.route)}</b><span>${esc(x.ouvrage || '')}</span><span>${fmtKm(x.km)}</span><span>${x.connu ? fmtEuro(x.cout) : 'tarif inconnu'}</span></div>`).join('')
+      + '<p class="hint small-hint">Estimation classe 1 à partir du tarif kilométrique moyen de chaque autoroute (ou du forfait des ouvrages).</p>';
   }
 
   function afficherRecharge(b) {
@@ -334,16 +467,25 @@
       plan.arrets.forEach((a, k) => {
         const li = document.createElement('li');
         li.innerHTML = `<div class="head"><span class="n">${k + 1}</span><span class="nom"><span class="t"></span>${a.force ? '<span class="forced">imposée</span>' : ''}<small class="s"></small></span><span class="km">km ${Math.round(a.km)}</span></div>
-          <div class="soc">Arrivée <b>${pct(a.arr)}</b> → charge jusqu'à <b>${pct(a.dep)}</b> · <b>${Math.round(a.min)} min</b> à ${Math.round(a.pEff)} kW</div>
+          <div class="soc">Arrivée <b>${pct(a.arr)}</b> → charge jusqu'à <b>${pct(a.dep)}</b>${a.depImpose ? ' (choisi)' : ''} · <b>${Math.round(a.min)} min</b> à ${Math.round(a.pEff)} kW</div>
+          <div class="stepper dep-step"><span>Charger jusqu'à</span><button type="button" data-d="-5">−5</button><b>${pct(a.dep)}</b><button type="button" data-d="5">+5</button>${a.depImpose ? '<button type="button" data-d="auto" class="auto">Auto</button>' : ''}</div>
           <div class="acts"><button type="button" data-a="voir">Voir sur la carte</button><button type="button" data-a="ban">Éviter cette borne</button>${a.force ? '<button type="button" data-a="libre">Ne plus imposer</button>' : ''}</div>`;
         li.querySelector('.t').textContent = a.st.op;
         li.querySelector('.s').textContent = `${a.st.nom || ''}${a.st.nom ? ' · ' : ''}${a.st.n} point${a.st.n > 1 ? 's' : ''} de charge · ${a.dKm < 0.3 ? 'sur la route' : 'à ' + fmtKm(a.dKm) + ' de la route'}`;
         const dsp = B.texteDispo(a.st.id);
         if (dsp) { const x = document.createElement('span'); x.className = 'dispo' + (/hors/.test(dsp) ? ' ko' : ''); x.textContent = ' · ' + dsp; li.querySelector('.s').appendChild(x); }
         li.querySelector('[data-a="voir"]').onclick = () => { map.setView([a.st.lat, a.st.lon], 15); sheetCtl.set('low'); };
-        li.querySelector('[data-a="ban"]').onclick = () => { r.bannis.push(a.st.id); r.forces = r.forces.filter((x) => x !== a.st.id); sauver(); lancerPlan(); toast('Borne évitée : nouveau plan.'); };
+        li.querySelectorAll('.dep-step button').forEach((x) => {
+          x.onclick = () => {
+            r.dep = r.dep || {};
+            if (x.dataset.d === 'auto') delete r.dep[a.st.id];
+            else r.dep[a.st.id] = Math.max(15, Math.min(100, Math.round(a.dep / 5) * 5 + +x.dataset.d));
+            sauver(); lancerPlan();
+          };
+        });
+        li.querySelector('[data-a="ban"]').onclick = () => { r.bannis.push(a.st.id); r.forces = r.forces.filter((x) => x !== a.st.id); if (r.dep) delete r.dep[a.st.id]; sauver(); lancerPlan(); toast('Borne évitée : nouveau plan.'); };
         const lib = li.querySelector('[data-a="libre"]');
-        if (lib) lib.onclick = () => { r.forces = r.forces.filter((x) => x !== a.st.id); sauver(); lancerPlan(); };
+        if (lib) lib.onclick = () => { r.forces = r.forces.filter((x) => x !== a.st.id); if (r.dep) delete r.dep[a.st.id]; sauver(); lancerPlan(); };
         ul.appendChild(li);
       });
     }
@@ -401,6 +543,9 @@
       if (!r.bannis.includes(st.id)) btn('Éviter cette borne', () => { r.bannis.push(st.id); r.forces = r.forces.filter((x) => x !== st.id); sauver(); lancerPlan(); });
     }
     if (mode === 'rouler') btn('↪ Y aller (détour)', () => NAV.detourVers({ lat: st.lat, lng: st.lon, nom: `${st.op}${st.nom ? ' — ' + st.nom : ''}` }));
+    [['🔎 Voir sur Google Maps', urlRechercheBorne(st)], ['📍 Ouvrir dans l\'appli GPS', urlGps(st.lat, st.lon)]].forEach(([txt, href]) => {
+      const a = document.createElement('a'); a.className = 'pop-link'; a.textContent = txt; a.href = href; a.target = '_blank'; a.rel = 'noopener'; acts.appendChild(a);
+    });
     if (trajet && trajet.gh && mode === 'tracer' && !trajet.importe) btn('+ Ajouter comme étape', () => ajouterVia({ nom: `${st.op}${st.nom ? ' — ' + st.nom : ''}`, lat: st.lat, lng: st.lon }));
     LW.popup({ maxWidth: 260 }).setLatLng([st.lat, st.lon]).setContent(el).openOn(map);
   }
@@ -482,11 +627,19 @@
 
   /* ------------------------ Départ en route (Y aller) ------------------------ */
   function demarrerNav() {
+    const coords = trajet.gh.paths[0].points.coordinates.map((c) => [c[1], c[0]]);
+    const ht = NAV.reglage.horsTrace();
     NAV.demarrer({ map, trajet, veh: V.actif(), onSave: sauver, onHorsTrace: horsTrace, etapes: etapesRoute(),
-      horsTrace: trajet.importe ? 'rejoindre' : ls.get('horsTrace', 'rejoindre'),
+      horsTrace: trajet.importe && ht === 'recalculer' ? 'auto' : undefined,
       calculer: (pts) => R.calculer(pts, trajet.options || options(), false),
-      dispo: (e) => (e.id ? B.texteDispo(e.id) : '') });
-    majBatterieUI();
+      dispo: (e) => (e.id ? B.texteDispo(e.id) : ''),
+      traceLine: routeLine, traceCoords: coords,
+      onVue: () => { majBoutonsCarte(); majReglagesUI(); },
+      onSim: () => majBoutonsCarte(),
+      onRendu: () => rafraichirListes(false) });
+    majBatterieUI(); majBoutonsCarte(); majReglagesUI();
+    listeBornesCache = null;
+    rafraichirListes(true);
   }
   // Bornes compatibles le long de l'itinéraire suivi + disponibilités (toutes les 10 min s'il reste des recharges)
   let dispoTimer = null;
@@ -508,7 +661,7 @@
   }
   // Étapes à suivre en route : étapes de l'utilisateur + arrêts recharge (avec l'état de charge prévu)
   function etapesRoute() {
-    const vias = (trajet.vias || []).map((v) => ({ lat: v.lat, lng: v.lng, nom: v.nom }));
+    const vias = (trajet.vias || []).map((v, k) => ({ lat: v.lat, lng: v.lng, nom: v.nom, pass: v.kind === 'pass', etape: v.kind === 'pass' ? 0 : numeroEtape(k) }));
     const arrets = (trajet.arretsRoute || []).map((a) => ({ id: a.st.id, lat: a.st.lat, lng: a.st.lon, nom: `${a.st.op}${a.st.nom ? ' — ' + a.st.nom : ''}`, charge: { arr: a.arr, dep: a.dep, min: a.min, pEff: a.pEff } }));
     return vias.concat(arrets);
   }
@@ -523,11 +676,12 @@
       if (!trajet.importe) {
         const t = E.trace(trajet.gh.paths[0]);
         const etapes = (trajet.vias || []).map((v) => ({ p: v, km: kmSurTrace(t, v) }))
-          .concat(trajet.arretsRoute.map((a) => ({ p: { lat: a.st.lat, lng: a.st.lon }, km: a.km })))
+          .concat(trajet.arretsRoute.map((a) => ({ p: { lat: a.st.lat, lng: a.st.lon, kind: 'stop' }, km: a.km })))
           .sort((x, y) => x.km - y.km).map((x) => x.p);
         toast('Itinéraire via les bornes…');
         try {
           const gh = await R.calculer([pointDepart(), ...etapes, trajet.dest], trajet.options || options(), false);
+          marquerPointsDePassage(gh, etapes);
           trajet.ghBase = trajet.gh; trajet.gh = gh;
         } catch (e) { toast('Itinéraire via les bornes impossible : guidage sur la trace, bornes signalées en route.', 'error'); }
       }
@@ -541,7 +695,9 @@
     toast('Nouveau calcul depuis votre position…');
     try {
       const restantes = NAV.restantes();
-      const gh = await R.calculer([{ lat: pos[0], lng: pos[1] }, ...restantes.map((e) => ({ lat: e.lat, lng: e.lng })), trajet.dest], trajet.options || options(), false);
+      const pts = restantes.map((e) => ({ lat: e.lat, lng: e.lng, kind: e.pass ? 'pass' : 'stop' }));
+      const gh = await R.calculer([{ lat: pos[0], lng: pos[1] }, ...pts, trajet.dest], trajet.options || options(), false);
+      marquerPointsDePassage(gh, pts);
       if (!trajet.ghBase) trajet.ghBase = trajet.gh;
       trajet.gh = gh;
       if (NAV.socNow() != null) trajet.socRelevé = { soc: Math.round(NAV.socNow()), km: 0 };
@@ -656,6 +812,7 @@
   // Nouvelle étape placée à l'endroit logique : dans l'ordre de passage le long de l'itinéraire actuel
   function ajouterVia(v) {
     trajet.vias = trajet.vias || [];
+    v = Object.assign({ kind: 'stop' }, v);
     if (trajet.gh) {
       const t = E.trace(trajet.gh.paths[0]);
       const k = kmSurTrace(t, v), i = trajet.vias.findIndex((w) => kmSurTrace(t, w) > k);
@@ -677,18 +834,94 @@
       LW.popup({ maxWidth: 220 }).setLatLng(e.latlng).setContent(el).openOn(map);
       return;
     }
-    if (mode !== 'tracer' || !trajet || trajet.importe) return;
+    if (mode !== 'tracer' || !trajet || trajet.importe || !trajet.gh) return;
+    popupAjout(e.latlng);
+  });
+  // Popup d'ajout : sur le tracé (point recollé) ou à côté (posé où l'on a touché), avec la distance depuis le point précédent
+  function popupAjout(ll, nomConnu) {
+    const t = E.trace(trajet.gh.paths[0]);
+    let best = { d: Infinity, i: 0 };
+    for (let i = 0; i < t.pts.length; i++) { const d = E.hav([ll.lat, ll.lng], t.pts[i]); if (d < best.d) best = { d, i }; }
+    const km = t.km[best.i];
+    const mPerPx = 40075016.686 * Math.cos(ll.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+    const surTrace = best.d * 1000 < 24 * mPerPx;
+    const point = surTrace ? { lat: t.pts[best.i][0], lng: t.pts[best.i][1] } : { lat: ll.lat, lng: ll.lng };
+    const avant = [{ nom: trajet.depart ? trajet.depart.nom : 'le départ', km: 0 }]
+      .concat((trajet.vias || []).map((v) => ({ nom: v.nom, km: kmSurTrace(t, v) }))).filter((x) => x.km <= km).sort((a, b) => b.km - a.km)[0];
     const el = document.createElement('div');
     el.className = 'st-pop';
-    el.innerHTML = '<div class="acts" style="margin:0"><button type="button">+ Ajouter une étape ici</button></div>';
-    el.querySelector('button').onclick = async () => {
+    el.innerHTML = `<b>≈ ${fmtKm(km - avant.km)}</b><small>après ${esc(avant.nom)}${surTrace ? '' : ' · projeté sur le tracé'}</small><div class="acts"></div>`;
+    const ajouter = (kind) => async () => {
       map.closePopup();
-      let nom = 'Étape';
-      try { nom = (await global.LWC.reverseCommune(e.latlng.lat, e.latlng.lng)) || nom; } catch (err) {}
-      ajouterVia({ nom, lat: e.latlng.lat, lng: e.latlng.lng });
+      let nom = nomConnu || (kind === 'pass' ? 'Point de passage' : 'Étape');
+      if (!nomConnu) { try { nom = (await global.LWC.reverseCommune(point.lat, point.lng)) || nom; } catch (err) {} }
+      ajouterVia({ nom, lat: point.lat, lng: point.lng, kind });
     };
-    LW.popup({ maxWidth: 220 }).setLatLng(e.latlng).setContent(el).openOn(map);
-  });
+    [['+ Ajouter une étape ici', 'stop'], ['〰️ Point de passage ici', 'pass']].forEach(([txt, kind]) => {
+      const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.onclick = ajouter(kind); el.querySelector('.acts').appendChild(x);
+    });
+    LW.popup({ maxWidth: 240 }).setLatLng(surTrace ? point : ll).setContent(el).openOn(map);
+  }
+  // Menu d'un point du tracé (marqueur touché)
+  function menuPoint(type, k, ll) {
+    const el = document.createElement('div');
+    el.className = 'st-pop';
+    const v = type === 'via' ? trajet.vias[k] : null;
+    const titre = type === 'depart' ? 'Départ' : type === 'dest' ? 'Arrivée' : (v.kind === 'pass' ? 'Point de passage' : `Étape ${numeroEtape(k)}`);
+    el.innerHTML = `<b>${titre}</b><small></small><div class="acts"></div>`;
+    el.querySelector('small').textContent = type === 'depart' ? (trajet.depart ? trajet.depart.nom : 'Ma position') : type === 'dest' ? trajet.dest.nom : v.nom;
+    const btn = (txt, fn) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.onclick = () => { map.closePopup(); fn(); }; el.querySelector('.acts').appendChild(x); };
+    if (type === 'via') {
+      btn(v.kind === 'pass' ? '📍 Convertir en étape' : '〰️ Convertir en point de passage', () => basculerType(k));
+      btn('🗑️ Supprimer ce point', () => { trajet.vias.splice(k, 1); calculer({ sansCadrage: true }); });
+    } else if (type === 'depart' && trajet.depart) btn('📍 Partir de ma position', () => { trajet.depart = null; calculer({ sansCadrage: true }); });
+    btn('Glissez le marqueur pour le déplacer', () => {});
+    el.querySelector('.acts').lastChild.disabled = true;
+    LW.popup({ maxWidth: 240 }).setLatLng(ll).setContent(el).openOn(map);
+  }
+  function basculerType(k) {
+    const v = trajet.vias[k];
+    v.kind = v.kind === 'pass' ? 'stop' : 'pass';
+    calculer({ sansCadrage: true });
+  }
+  async function deplacerPoint(type, ll, k) {
+    let nom = 'Point déplacé';
+    try { nom = (await global.LWC.reverseCommune(ll.lat, ll.lng)) || nom; } catch (err) {}
+    const p = { nom, lat: ll.lat, lng: ll.lng };
+    if (type === 'depart') trajet.depart = p;
+    else if (type === 'dest') trajet.dest = p;
+    else trajet.vias[k] = Object.assign({}, trajet.vias[k], p);
+    calculer({ sansCadrage: true });
+  }
+
+  /* ------------------------------ Export ------------------------------ */
+  function telecharger(nom, texte, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([texte], { type }));
+    a.download = nom; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  const nomFichier = () => (trajet.dest.nom || 'trajet').replace(/[^\w\u00C0-\u017F-]+/g, '_').slice(0, 40);
+  // Points du trajet au format GeoRouter (relu par l'import de la beta, de GeoRouter et de Roadbook)
+  function waypointsGeoRouter() {
+    const dep = pointDepart() || {};
+    return [{ kind: 'start', lat: dep.lat, lon: dep.lng, name: trajet.depart ? trajet.depart.nom : 'Ma position' }]
+      .concat((trajet.vias || []).map((v) => ({ kind: v.kind === 'pass' ? 'pass' : 'stop', lat: v.lat, lon: v.lng, name: v.nom })))
+      .concat([{ kind: 'end', lat: trajet.dest.lat, lon: trajet.dest.lng, name: trajet.dest.nom }]);
+  }
+  function exporterJson() {
+    const data = { paths: [trajet.gh.paths[0]], georouter: { version: 2, waypoints: waypointsGeoRouter(), options: trajet.options || options() } };
+    telecharger(nomFichier() + '.json', JSON.stringify(data), 'application/json');
+  }
+  function exporterGpx() {
+    const p = trajet.gh.paths[0], x = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const wpt = waypointsGeoRouter().filter((w) => w.lat != null).map((w) => `<wpt lat="${w.lat}" lon="${w.lon}"><name>${x(w.name || '')}</name><type>${w.kind}</type></wpt>`).join('\n');
+    const trk = p.points.coordinates.map((c) => `<trkpt lat="${c[1]}" lon="${c[0]}">${c[2] != null ? `<ele>${c[2]}</ele>` : ''}</trkpt>`).join('\n');
+    telecharger(nomFichier() + '.gpx', `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="LaWatture beta" xmlns="http://www.topografix.com/GPX/1/1">\n${wpt}\n<trk><name>${x(trajet.dest.nom)}</name><trkseg>\n${trk}\n</trkseg></trk>\n</gpx>\n`, 'application/gpx+xml');
+  }
+  $('trExportGpx').onclick = exporterGpx;
+  $('trExportJson').onclick = exporterJson;
+
   function choisirAlternative(i) {
     const p = trajet.gh.paths;
     if (i <= 0 || i >= p.length) return;
@@ -730,7 +963,7 @@
         trajet = {
           dest: end ? { nom: end.name || 'Arrivée', lat: end.lat, lng: end.lon } : { nom: r.nom, lat: last[1], lng: last[0] },
           depart: start ? { nom: start.name || 'Départ', lat: start.lat, lng: start.lon } : { nom: 'Début de la trace', lat: first[1], lng: first[0] },
-          vias: (r.waypoints || []).filter((w) => w.kind === 'stop' || w.kind === 'pass').map((w) => ({ nom: w.name || 'Étape', lat: w.lat, lng: w.lon })),
+          vias: (r.waypoints || []).filter((w) => w.kind === 'stop' || w.kind === 'pass').map((w) => ({ nom: w.name || (w.kind === 'pass' ? 'Point de passage' : 'Étape'), lat: w.lat, lng: w.lon, kind: w.kind })),
           options: options(), gh: r.gh, socDepart: V.actif() ? V.soc() : null, etat: 'prepare',
           importe: !r.waypoints,   // sans points de passage : trace suivie telle quelle
         };
@@ -786,11 +1019,138 @@
   $('detourAct').onclick = () => NAV.annulerDetour();
   $('recenterHint').onclick = () => NAV.recentrer();
   $('rejoinBtn').onclick = () => { sheetCtl.set('low'); NAV.rejoindre('demandé'); };
-  const majHorsTraceUI = () => document.querySelectorAll('#optHorsTrace button').forEach((b) => b.classList.toggle('active', b.dataset.v === ls.get('horsTrace', 'rejoindre')));
-  document.querySelectorAll('#optHorsTrace button').forEach((b) => {
-    b.onclick = () => { ls.set('horsTrace', b.dataset.v); majHorsTraceUI(); if (mode === 'rouler') demarrerNav(); };
-  });
-  majHorsTraceUI();
+  /* ------------------------- Réglages du guidage ------------------------- */
+  const segActif = (id, v) => document.querySelectorAll(`#${id} button`).forEach((b) => b.classList.toggle('active', b.dataset.v === String(v)));
+  function majReglagesUI() {
+    const r = NAV.reglage;
+    segActif('rgVoix', r.voix() ? 1 : 0); segActif('rgVue', r.vue()); segActif('rgZoom', r.zoomAuto() ? 1 : 0);
+    segActif('rgEffacer', r.effacer() ? 1 : 0); segActif('optHorsTrace', r.horsTrace()); segActif('rgSim', r.simVitesse());
+  }
+  const surSeg = (id, fn) => document.querySelectorAll(`#${id} button`).forEach((b) => { b.onclick = () => { fn(b.dataset.v); majReglagesUI(); majBoutonsCarte(); }; });
+  surSeg('rgVoix', (v) => NAV.basculerVoix(v === '1'));
+  surSeg('rgVue', (v) => NAV.changerVue(v));
+  surSeg('rgZoom', (v) => { ls.set('zoomAuto', v === '1'); if (NAV.actif()) NAV.recentrer(); });
+  surSeg('rgEffacer', (v) => ls.set('effacer', v === '1'));
+  surSeg('optHorsTrace', (v) => ls.set('horsTrace', v));
+  surSeg('rgSim', (v) => ls.set('simVitesse', +v));
+  $('simBtn').onclick = basculerSimulation;
+  majReglagesUI();
+
+  /* ------------------------ Onglets Guidage / Bornes / Trajet ------------------------ */
+  let ongletNav = ls.get('ongletNav', 'guidage');
+  function choisirOnglet(o) {
+    ongletNav = o; ls.set('ongletNav', o);
+    segActif('navTabs', o);
+    document.querySelectorAll('.nav-tab').forEach((x) => { x.hidden = x.dataset.tab !== o; });
+    rafraichirListes(true);
+  }
+  surSeg('navTabs', (v) => choisirOnglet(v));
+  choisirOnglet(ongletNav);
+  let listesT = 0;
+  function rafraichirListes(force) {
+    if (mode !== 'rouler' || !NAV.actif()) return;
+    if (!force && (Date.now() - listesT < 2000 || sheetCtl.get() === 'low')) return;
+    listesT = Date.now();
+    if (ongletNav === 'bornes') afficherBornesListe();
+    else if (ongletNav === 'trajet') afficherTrajetListe();
+  }
+
+  // Liste des prochaines bornes le long de l'itinéraire suivi
+  const filtresBornes = () => Object.assign({ pmin: 50, rayon: 3, etapes: 0, ops: [] }, ls.get('filtresBornes', {}));
+  let listeBornesCache = null;
+  function bornesListe() {
+    const f = filtresBornes(), veh = V.actif();
+    const cle = [trajet && trajet.gh && trajet.gh.paths[0].distance, f.rayon, f.pmin, veh && veh.id].join('|');
+    if (listeBornesCache && listeBornesCache.cle === cle) return listeBornesCache.l;
+    if (!B.pret() || !trajet || !trajet.gh) return null;
+    const l = B.couloir(E.trace(trajet.gh.paths[0]), veh, { rayonKm: f.rayon, pMin: veh ? Math.min(f.pmin, veh.dcMaxKw) : f.pmin, kmMin: 0 });
+    listeBornesCache = { cle, l };
+    return l;
+  }
+  const pdcOuvert = new Set();
+  function afficherBornesListe() {
+    const box = $('stationList'), f = filtresBornes(), etat = NAV.etat();
+    const l = bornesListe();
+    if (!l) { box.innerHTML = '<p class="hint">Chargement de la base des bornes…</p>'; B.charger().then(() => rafraichirListes(true)).catch(() => { box.innerHTML = '<p class="hint">Base des bornes indisponible (hors ligne ?).</p>'; }); return; }
+    const prevus = new Map((trajet.arretsRoute || []).map((a, i) => [a.st.id, i + 1]));
+    // Opérateurs présents (les plus fréquents en premier)
+    const nb = new Map(); l.forEach((c) => nb.set(c.st.op, (nb.get(c.st.op) || 0) + 1));
+    const ops = [...nb.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map((x) => x[0]);
+    $('stOps').innerHTML = '';
+    ops.forEach((op) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = op; b.className = f.ops.includes(op) ? 'on' : '';
+      b.onclick = () => { const g = filtresBornes(); g.ops = g.ops.includes(op) ? g.ops.filter((x) => x !== op) : g.ops.concat(op); ls.set('filtresBornes', g); rafraichirListes(true); };
+      $('stOps').appendChild(b);
+    });
+    segActif('stPmin', f.pmin); segActif('stRayon', f.rayon); segActif('stEtapes', f.etapes);
+    $('stFiltersSum').textContent = `Filtres · ≥ ${f.pmin || 0} kW · ${f.rayon} km${f.etapes ? ' · arrêts prévus' : ''}${f.ops.length ? ' · ' + f.ops.length + ' opérateur(s)' : ''}`;
+    const age = B.dispoAge();
+    $('liveFresh').textContent = age ? `Disponibilités mises à jour il y a ${Math.max(0, Math.round((Date.now() - age) / 60000))} min · toucher pour actualiser` : 'Disponibilités en direct : toucher pour les charger';
+    const km0 = etat.km;
+    const rows = l.filter((c) => c.km >= km0 - 0.05 && (!f.etapes || prevus.has(c.st.id)) && (!f.ops.length || f.ops.includes(c.st.op) || prevus.has(c.st.id))).slice(0, 60);
+    if (!rows.length) { box.innerHTML = `<p class="hint">${f.etapes ? 'Aucun arrêt prévu devant vous.' : 'Aucune borne devant vous avec ces filtres.'}</p>`; return; }
+    box.innerHTML = '';
+    rows.forEach((c) => {
+      const st = c.st, d = B.dispoDe(st.id), n = prevus.get(st.id);
+      const soc = NAV.socAuKm(c.km, c.dKm);
+      const el = document.createElement('div');
+      el.className = 'st-card' + (n ? ' is-stage' : '');
+      const cls = !d || !d.connus ? 'dispo-na' : d.libres === 0 ? 'dispo-alert' : d.libres <= d.connus / 3 ? 'dispo-warn' : 'dispo-ok';
+      el.innerHTML = `<div class="nav-col"><span class="dist">${fmtKm(Math.max(0, c.km - km0))}</span><span class="det">↳ ${c.dKm.toFixed(1).replace('.', ',')} km</span>`
+        + (soc != null ? `<span class="soc-mini${soc < 5 ? ' low' : soc < 15 ? ' mid' : ''}">${Math.round(soc)} %</span>` : '')
+        + (n ? `<span class="stage-badge">Arrêt ${n}</span>` : '') + `</div>`
+        + `<div class="info"><b></b><small class="nm"></small><small class="ad"></small></div>`
+        + `<div class="tech">${Math.round(c.pEff || st.pwr)} kW<small class="${cls}">${d && d.connus ? `${d.libres}/${d.connus} libres` : `${st.n} PDC`}</small></div>`;
+      el.querySelector('b').textContent = st.op;
+      el.querySelector('.nm').textContent = st.nom || '';
+      el.querySelector('.ad').textContent = st.adr || '';
+      el.onclick = () => { NAV.centrerSur(st.lat, st.lon, 15); popupBorne(st, c.pEff); };
+      el.querySelector('.tech').onclick = (ev) => { ev.stopPropagation(); if (pdcOuvert.has(st.id)) pdcOuvert.delete(st.id); else pdcOuvert.add(st.id); rafraichirListes(true); };
+      if (pdcOuvert.has(st.id)) {
+        const tb = document.createElement('table'); tb.className = 'pdc-table';
+        tb.innerHTML = '<thead><tr><th>Point de charge</th><th>État</th><th>Occupation</th><th>Heure</th></tr></thead><tbody></tbody>';
+        const lignes = d && d.pdcs && d.pdcs.length ? d.pdcs : (st.pdcs || []).map((id) => ({ id, etat: '?', occ: '?', h: '' }));
+        lignes.forEach((x) => { const tr = document.createElement('tr'); [x.id, x.etat, x.occ, x.h].forEach((v) => { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); tb.tBodies[0].appendChild(tr); });
+        el.appendChild(tb);
+      }
+      box.appendChild(el);
+    });
+  }
+  surSeg('stPmin', (v) => { const g = filtresBornes(); g.pmin = +v; ls.set('filtresBornes', g); listeBornesCache = null; rafraichirListes(true); });
+  surSeg('stRayon', (v) => { const g = filtresBornes(); g.rayon = +v; ls.set('filtresBornes', g); listeBornesCache = null; rafraichirListes(true); });
+  surSeg('stEtapes', (v) => { const g = filtresBornes(); g.etapes = +v; ls.set('filtresBornes', g); rafraichirListes(true); });
+  $('liveFresh').onclick = () => {
+    const l = bornesListe(); if (!l) return;
+    const km0 = NAV.etat() ? NAV.etat().km : 0;
+    $('liveFresh').textContent = 'Mise à jour des disponibilités…';
+    B.majDispos(l.filter((c) => c.km >= km0 - 0.05).slice(0, 300).map((c) => c.st)).then(() => rafraichirListes(true)).catch(() => toast('Disponibilités indisponibles (hors ligne ?).', 'error'));
+  };
+
+  // Vue Trajet : étapes et recharges restantes, puis l'arrivée
+  function afficherTrajetListe() {
+    const box = $('tripList'), etat = NAV.etat();
+    const km0 = etat.km, maintenant = Date.now();
+    const nodes = etat.etapes.filter((e) => !e.passee && !e.pass && e.km >= km0 - 0.05).map((e) => ({ type: e.charge ? 'charge' : 'etape', e, km: e.km }))
+      .concat([{ type: 'fin', km: etat.totalKm }]);
+    let html = '', prev = null;
+    nodes.forEach((n, i) => {
+      if (i > 0) html += `<div class="trip-leg">↓ ${fmtKm(Math.max(0, n.km - prev.km))} · ${fmtDuree(Math.max(0, NAV.secondesJusque(n.km) - NAV.secondesJusque(prev.km) - (prev.type === 'charge' ? (prev.e.charge.min + 4) * 60 : 0)))}</div>`;
+      const s = NAV.secondesJusque(n.km), soc = NAV.socAuKm(n.km);
+      const heure = new Date(maintenant + s * 1000).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+      const titre = n.type === 'fin' ? 'Arrivée' : n.type === 'charge' ? `Recharge · ${esc(n.e.nom.split(' — ')[0])}` : `Étape ${n.e.etape || ''}`;
+      const sous = n.type === 'fin' ? esc(trajet.dest.nom) : n.type === 'charge' ? esc(n.e.nom.split(' — ')[1] || '') : esc(n.e.nom);
+      const charge = n.type === 'charge' ? `<div class="tn-sub">${Math.round(soc != null ? soc : n.e.charge.arr)} → ${Math.round(n.e.charge.dep)} % · ⚡ ${Math.round(n.e.charge.min)} min${n.e.id && B.texteDispo(n.e.id) ? ' · ' + esc(B.texteDispo(n.e.id)) : ''}</div>` : '';
+      html += `<div class="trip-node${i === 0 ? ' is-next' : ''}${n.type === 'charge' ? ' is-stage' : ''}" data-i="${i}"><span class="tn-ico">${n.type === 'fin' ? '🏁' : n.type === 'charge' ? '⚡' : '⚑'}</span>`
+        + `<div class="tn-main"><div class="tn-title">${titre}</div><div class="tn-sub">${sous}</div>${charge}</div>`
+        + `<div class="tn-right"><b>${fmtKm(Math.max(0, n.km - km0))}</b>${heure} · ${fmtDuree(s)}${soc != null ? `<br><span class="soc-mini${soc < 5 ? ' low' : soc < 15 ? ' mid' : ''}">${Math.round(soc)} %</span>` : ''}</div></div>`;
+      prev = n;
+    });
+    box.innerHTML = html;
+    box.querySelectorAll('.trip-node').forEach((el) => {
+      const n = nodes[+el.dataset.i];
+      el.onclick = () => { if (n.type === 'fin') NAV.centrerSur(trajet.dest.lat, trajet.dest.lng, 14); else NAV.centrerSur(n.e.lat, n.e.lng, 15); };
+    });
+  }
 
   // OBD : chaque lecture devient un relevé de SoC (le module rouler décide s'il compte pour le facteur)
   function majBatterieUI() {
@@ -822,13 +1182,15 @@
   $('socPill').onclick = () => {
     socEdit = Math.round(NAV.socNow() || 50);
     $('socStepVal').textContent = socEdit + ' %';
+    $('socUndo').hidden = !(trajet && trajet.nav && trajet.nav.annul);
     $('socDialog').hidden = false;
   };
   document.querySelectorAll('#socStep button').forEach((b) => {
     b.onclick = () => { socEdit = Math.max(0, Math.min(100, socEdit + +b.dataset.d)); $('socStepVal').textContent = socEdit + ' %'; };
   });
   $('socCancel').onclick = () => { $('socDialog').hidden = true; };
-  $('socSave').onclick = () => { $('socDialog').hidden = true; NAV.corrigerSoc(socEdit); V.setSoc(socEdit); };
+  $('socSave').onclick = () => { $('socDialog').hidden = true; NAV.corrigerSoc(socEdit); V.setSoc(socEdit); toast(`Relevé ${socEdit} % enregistré.`); };
+  $('socUndo').onclick = () => { $('socDialog').hidden = true; if (NAV.annulerReleve()) toast('Dernier relevé annulé.'); };
 
   /* ---------------------------- Profil véhicule ----------------------------- */
   let vehEdit = null, vehSoc = 80;
