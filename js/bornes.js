@@ -1,7 +1,9 @@
 /* ============================================================================
    bornes.js — bornes de recharge (fichier IRVE statique de data.gouv.fr)
-   - Téléchargé une fois puis gardé 7 jours dans la base LWB (clé « irve »),
-     déjà regroupé par station : { id, nom, op, adr, lat, lon, pwr, n, ccs, chademo, t2, libre }
+   - Téléchargé une fois puis gardé 7 jours dans la base LWB (clé « irve2 »),
+     déjà regroupé par station : { id, nom, op, adr, lat, lon, pwr, n, pdcs[], ccs, chademo, t2, libre }
+   - Disponibilités en direct (fichier « dynamique » Qualicharge) : points libres /
+     en service par station, à la demande, pour les stations qui nous intéressent
    - Lu en flux (PapaParse step) : on ne garde jamais les ~100 000 lignes en mémoire
    - couloir(trace, véhicule, réglages) : stations compatibles à moins de R km
      de la trace, avec leur km le long de la trace et la distance trace → borne
@@ -38,7 +40,7 @@
             if (!st) {
               st = { id, nom: (row.nom_station || '').trim(), op: (row.nom_operateur || row.nom_amenageur || 'Opérateur inconnu').trim(),
                 adr: (row.adresse_station || '').trim(), lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5,
-                pwr: 0, n: 0, ccs: false, chademo: false, t2: false, info: false, libre: !/réserv/i.test(row.condition_acces || '') };
+                pwr: 0, n: 0, pdcs: [], ccs: false, chademo: false, t2: false, info: false, libre: !/réserv/i.test(row.condition_acces || '') };
               parStation.set(id, st);
             }
             const p = parseFloat(row.puissance_nominale || row.puissance_max_kw || 0) || 0;
@@ -46,6 +48,7 @@
             const kw = p > 1000 ? p / 1000 : p;
             if (kw > st.pwr) st.pwr = Math.round(kw);
             st.n++;
+            if (row.id_pdc_itinerance) st.pdcs.push(String(row.id_pdc_itinerance).trim());
             if (aInfo(row.prise_type_combo_ccs) || aInfo(row.prise_type_chademo) || aInfo(row.prise_type_2)) st.info = true;
             if (vrai(row.prise_type_combo_ccs)) st.ccs = true;
             if (vrai(row.prise_type_chademo)) st.chademo = true;
@@ -63,17 +66,17 @@
     if (stations) return Promise.resolve(stations);
     if (chargement) return chargement;
     chargement = (async () => {
-      const cache = await idb.get('irve');
+      const cache = await idb.get('irve2');
       if (cache && cache.stations && cache.stations.length) {
         stations = cache.stations.sort((a, b) => b.pwr - a.pwr);
         if (Date.now() - cache.ts > MAX_AGE && navigator.onLine) {
-          telecharger().then((s) => { stations = s.sort((a, b) => b.pwr - a.pwr); idb.set('irve', { ts: Date.now(), stations: s }); }).catch(() => {});
+          telecharger().then((s) => { stations = s.sort((a, b) => b.pwr - a.pwr); idb.set('irve2', { ts: Date.now(), stations: s }); }).catch(() => {});
         }
         return stations;
       }
       const s = (await telecharger(onProgress)).sort((a, b) => b.pwr - a.pwr);
       stations = s;
-      idb.set('irve', { ts: Date.now(), stations: s });
+      idb.set('irve2', { ts: Date.now(), stations: s });
       return s;
     })().catch((e) => { chargement = null; throw e; });
     return chargement;
@@ -146,5 +149,58 @@
     return out;
   }
 
-  global.LWB.bornes = { charger, pret, couloir, dans, compatible, puissanceUtile };
+  /* -------------------- Disponibilités en direct (Qualicharge) --------------------
+     dispo : Map id station -> { libres, enService, connus, total, h (horodatage le plus récent), ts (lecture) } */
+  const dispo = new Map();
+  let dispoEnCours = null, dispoTs = 0;
+  const EN_SERVICE = ['en_service', 'active', 'available', 'disponible'];
+  const LIBRE = ['libre', 'free', 'false', '0', 'available'];
+  function majDispos(listeStations) {
+    if (dispoEnCours) return dispoEnCours;
+    const parPdc = new Map();
+    listeStations.forEach((st) => (st.pdcs || []).forEach((id) => parPdc.set(id, st)));
+    if (!parPdc.size) return Promise.resolve(0);
+    dispoEnCours = fetch(DATASET).then((r) => r.json()).then((meta) => {
+      const res = meta.resources.find((r) => /dynamique|disponibilit/i.test((r.title || '') + ' ' + (r.description || '')));
+      const url = res ? (res.latest || res.url) : 'https://www.data.gouv.fr/fr/datasets/r/411443b1-6667-473f-8217-1c57c167408f';
+      const acc = new Map();
+      return new Promise((resolve, reject) => {
+        global.Papa.parse(url, {
+          download: true, header: true, skipEmptyLines: true,
+          step: (r) => {
+            const row = r.data, st = parPdc.get(String(row.id_pdc_itinerance || '').trim());
+            if (!st) return;
+            let a = acc.get(st.id);
+            if (!a) { a = { libres: 0, enService: 0, connus: 0, total: st.n, h: '' }; acc.set(st.id, a); }
+            const etat = String(row.etat_pdc || '').trim().toLowerCase(), occ = String(row.occupation_pdc || '').trim().toLowerCase();
+            a.connus++;
+            const ok = EN_SERVICE.includes(etat);
+            if (ok) a.enService++;
+            if (ok && LIBRE.includes(occ)) a.libres++;
+            if ((row.horodatage || '') > a.h) a.h = row.horodatage || '';
+          },
+          complete: () => resolve(acc), error: reject,
+        });
+      });
+    }).then((acc) => {
+      const ts = Date.now();
+      acc.forEach((v, id) => dispo.set(id, Object.assign(v, { ts })));
+      dispoTs = ts;
+      return acc.size;
+    }).finally(() => { dispoEnCours = null; });
+    return dispoEnCours;
+  }
+  // Disponibilité connue et récente (moins de 30 min), sinon null
+  function dispoDe(id) { const d = dispo.get(id); return d && Date.now() - d.ts < 30 * 60e3 ? d : null; }
+  // Station hors service d'après le direct (tous ses points connus sont hors service)
+  const horsService = (id) => { const d = dispoDe(id); return !!(d && d.connus > 0 && d.enService === 0); };
+  function texteDispo(id) {
+    const d = dispoDe(id);
+    if (!d || !d.connus) return '';
+    if (!d.enService) return 'hors service';
+    const age = d.h ? Math.round((Date.now() - Date.parse(d.h)) / 60000) : null;
+    return `${d.libres}/${d.connus} libre${d.libres > 1 ? 's' : ''}` + (age != null && isFinite(age) && age >= 0 ? (age < 60 ? ` (il y a ${age} min)` : ` (il y a ${Math.round(age / 60)} h)`) : '');
+  }
+
+  global.LWB.bornes = { charger, pret, couloir, dans, compatible, puissanceUtile, majDispos, dispoDe, horsService, texteDispo, dispoAge: () => dispoTs };
 })(window);

@@ -13,7 +13,7 @@ Dépôt séparé de l'app actuelle ([alexkiddos/LaWatture](https://github.com/al
 
 Règle : l'express n'affiche aucun réglage ; tout ce qui est avancé a une valeur par défaut et reste à un appui.
 
-## Ce qui marche (phases 1, 2 et 3)
+## Ce qui marche (phases 1 à 4)
 
 **Socle (phase 1)**
 - Coquille d'une page, modes par adresse (`#express`, `#tracer`, `#recharge`, `#rouler`), retour Android = mode précédent
@@ -37,14 +37,15 @@ Règle : l'express n'affiche aucun réglage ; tout ce qui est avancé a une vale
 - **Aussi en express** : si la batterie ne suffit pas, les arrêts sont choisis automatiquement et comptés dans la durée
 - Au départ, l'itinéraire est recalculé **via les bornes** pour être guidé jusqu'à elles
 
-**Rouler**
-- Recollage GPS, prochaine manœuvre, heure d'arrivée (recharges comprises), km restants
-- Pastille SoC (un appui pour corriger) avec le % prévu à la prochaine borne, bandeau « Recharge dans … km », recharges dans la chronologie
-- Annonces vocales, écran maintenu allumé, nouveau calcul après 25 s hors trace (en gardant les étapes et bornes restantes)
-
-## À venir
-
-- **Phase 4** : reprise complète de Roadbook (boussole 2D/3D, détours avec retour à la trace, disponibilités Qualicharge en direct, OBD, facteur appris en roulant)
+**Rouler (phase 4, repris de Roadbook VE)**
+- Recollage GPS, prochaine manœuvre, heure d'arrivée (recharges et détour compris), km restants, annonces vocales, écran maintenu allumé
+- **Vue** : cap en haut (par défaut), 3D (carte inclinée) ou nord en haut — bouton CAP / 3D / N sur la carte
+- **Détours** : vers une borne (« ↪ Y aller »), un lieu cherché ou un point touché sur la carte ; trajet violet, arrêt, puis **retour vers la trace en avant** (3 points candidats à +2, +5 et +10 km, meilleure heure d'arrivée). La trace n'est jamais modifiée ; le détour s'efface une fois la trace rejointe (150 m collé à la trace)
+- **Hors itinéraire** depuis 25 s : retour vers la trace (par défaut) ou nouveau calcul jusqu'à l'arrivée (réglage) ; une trace importée est toujours rejointe
+- **Batterie** : compteur d'énergie de ce qui a été réellement roulé (détours compris) ; pastille SoC « maintenant → à la prochaine borne / à l'arrivée » ; bandeau « Recharge dans … km » avec disponibilité
+- **Facteur appris en roulant** : pente du SoC selon l'énergie prévue (moindres carrés sur les 50 derniers km, à partir de 15 km), mélangé au facteur connu ; gardé dans le profil du véhicule à la fin d'un trajet d'au moins 30 km mesurés
+- **Relevés** : correction manuelle (appui sur la pastille) ou **dongle OBD** ELM327 Bluetooth LE (requêtes Fiat 500e 2020+) : lecture toutes les 30 s, calage sur le tableau de bord, capacité et SoH, « utiliser comme capacité utile »
+- **Disponibilités en direct** (fichier dynamique Qualicharge, data.gouv.fr) : points libres / hors service affichés pour les arrêts, les bornes et en route (mise à jour toutes les 10 min) ; une borne prévue hors service déclenche un nouveau plan
 
 ## Isolation
 
@@ -61,10 +62,11 @@ js/stockage.js    localStorage préfixé + IndexedDB « LWB »
 js/vehicules.js   profils véhicule, liste de modèles
 js/energie.js     trace (km, temps) et modèle d'énergie
 js/routage.js     recherche d'adresses, GraphHopper (alternatives), péages
-js/bornes.js      base IRVE (téléchargement, cache 7 jours), bornes compatibles du couloir
+js/bornes.js      base IRVE (téléchargement, cache 7 jours), bornes compatibles du couloir, disponibilités en direct
 js/plan.js        plan de recharge (courbe de charge, programmation dynamique)
 js/import.js      import GPX / GeoJSON / JSON
-js/rouler.js      guidage
+js/rouler.js      guidage, vue, détours, batterie et facteur appris
+js/obd.js         dongle OBD ELM327 BLE (SoC, calage, capacité)
 js/app.js         modes, trajet partagé, interface
 sw.js             Service Worker (incrémenter CACHE_NAME à chaque modification)
 ```

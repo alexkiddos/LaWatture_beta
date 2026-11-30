@@ -218,3 +218,21 @@ details summary { cursor: pointer; color: var(--accent); font-weight: 600; font-
   display: flex; align-items: center; justify-content: center; font: 700 11px 'Inter', sans-serif; }
 .timeline li.charge { background: var(--panel-2); border-radius: 10px; padding: 10px 8px; border-bottom: 0; margin: 4px 0; }
 .timeline li .bolt { width: 28px; text-align: center; font-size: 1.1rem; flex: none; }
+
+/* ---------- Phase 4 : vue, détours, OBD ---------- */
+.man-icon { display: inline-flex; flex: none; }
+.me-marker { position: relative; }
+.me-arrow { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -15px 0 0 -6px; border-left: 6px solid transparent; border-right: 6px solid transparent;
+  border-bottom: 10px solid #0B72E7; transform-origin: 6px 15px; filter: drop-shadow(0 0 1px #fff); }
+.detour-bar { display: flex; align-items: center; gap: 10px; background: #9333EA; color: #fff; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: .9rem; font-weight: 600; }
+.detour-bar span { flex: 1; min-width: 0; }
+.detour-bar button { border: 0; background: #fff; color: #6B21A8; border-radius: 999px; padding: 8px 12px; font-weight: 700; font-size: .82rem; cursor: pointer; white-space: nowrap; }
+.recenter-hint { display: block; margin: 0 auto 8px; border: 1px solid var(--line-strong); background: var(--panel); border-radius: 999px; padding: 6px 14px; font-weight: 600; font-size: .82rem; cursor: pointer; }
+.detour-pin, .rejoin-pin { width: 28px; height: 28px; border-radius: 50%; background: #9333EA; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4);
+  display: flex; align-items: center; justify-content: center; font: 700 15px 'Inter', sans-serif; }
+.rejoin-pin { background: #fff; color: #9333EA; border-color: #9333EA; }
+.obd-cal-row { display: flex; gap: 8px; margin-top: 10px; }
+.obd-cal-row input { flex: 1; min-width: 0; height: 42px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--card-bg); color: var(--ink); padding: 0 10px; font: 500 .95rem 'Inter', sans-serif; }
+.dispo { font-size: .78rem; font-weight: 600; color: var(--ok); }
+.dispo.ko { color: var(--danger); }
+body:not([data-mode="rouler"]) .map-btn.rouler-only { display: none; }

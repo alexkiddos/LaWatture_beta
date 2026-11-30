@@ -48,8 +48,13 @@
 
       <!-- ROULER : prochaine manœuvre + pastille SoC -->
       <div class="pin" data-pin="rouler">
+        <div class="detour-bar" id="detourBar" hidden>
+          <span id="detourText"></span>
+          <button type="button" id="detourAct">Reprendre la route</button>
+        </div>
+        <button type="button" class="recenter-hint" id="recenterHint" hidden>◎ Recentrer</button>
         <div class="maneuver" id="maneuver">
-          <img id="manIcon" alt="" />
+          <span id="manIcon" class="man-icon"></span>
           <div class="maneuver-txt">
             <div class="maneuver-dist" id="manDist">—</div>
             <div class="maneuver-name" id="manText">Recherche de la position…</div>
@@ -199,8 +204,42 @@
 
       <!-- ===================== ROULER ===================== -->
       <section class="view" data-view="rouler">
+        <div class="card">
+          <label class="search small" for="detourInput">
+            <span aria-hidden="true">↪</span>
+            <input id="detourInput" type="search" placeholder="Faire un détour : un lieu, une adresse…" autocomplete="off">
+          </label>
+          <ul class="suggestions" id="detourSugg"></ul>
+          <p class="hint small-hint">Ou touchez la carte ou une borne. Après l'arrêt, le retour se fait vers la trace, plus loin devant.</p>
+          <button type="button" class="btn-link left" id="rejoinBtn">↩ Rejoindre la trace maintenant</button>
+        </div>
+
         <div class="label">À venir</div>
         <ul class="timeline" id="timeline"></ul>
+
+        <div class="label" id="battLabel">Batterie</div>
+        <div class="card" id="battCard">
+          <div class="hint small-hint" id="factorInfo" style="margin-top:0"></div>
+          <button type="button" class="btn" id="obdBtn" style="width:100%;margin-top:10px">Connecter le dongle OBD</button>
+          <div class="hint small-hint" id="obdStatus"></div>
+          <div id="obdCal" hidden>
+            <div class="obd-cal-row">
+              <input type="number" id="obdCalInput" inputmode="numeric" min="0" max="100" placeholder="% au tableau de bord">
+              <button type="button" class="btn" id="obdCalBtn">Caler</button>
+            </div>
+            <div class="hint small-hint" id="obdCalInfo"></div>
+            <div class="hint small-hint" id="obdCapInfo"></div>
+            <button type="button" class="btn-link left" id="obdCapUse" hidden>Utiliser comme capacité utile</button>
+            <button type="button" class="btn-link left" id="obdCalReset">Réinitialiser le calage</button>
+          </div>
+          <p class="hint small-hint">Dongle ELM327 Bluetooth LE, requêtes de la Fiat 500e 2020+. Chrome sur Android (ou Bluefy sur iPhone).</p>
+        </div>
+
+        <div class="label">Si je quitte l'itinéraire</div>
+        <div class="card">
+          <div class="segmented" id="optHorsTrace"><button type="button" data-v="rejoindre">Rejoindre la trace</button><button type="button" data-v="recalculer">Recalculer jusqu'à l'arrivée</button></div>
+        </div>
+
         <div class="row-actions">
           <button type="button" class="btn" id="voiceBtn"></button>
           <button type="button" class="btn btn-danger" id="endBtn">Terminer</button>
@@ -261,6 +300,7 @@
   <script src="./js/bornes.js"></script>
   <script src="./js/plan.js"></script>
   <script src="./js/import.js"></script>
+  <script src="./js/obd.js"></script>
   <script src="./js/rouler.js"></script>
   <script src="./js/app.js"></script>
 </body>

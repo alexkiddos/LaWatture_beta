@@ -9,7 +9,7 @@
    ========================================================================== */
 (function (global) {
   'use strict';
-  const { ls, idb, vehicules: V, energie: E, routage: R, rouler: NAV, bornes: B, plan: P, importer: I } = global.LWB;
+  const { ls, idb, vehicules: V, energie: E, routage: R, rouler: NAV, bornes: B, plan: P, importer: I, obd: OBD } = global.LWB;
   const LW = global.LW;
   const $ = (id) => document.getElementById(id);
   const esc = global.LWC.escapeHtml;
@@ -65,6 +65,11 @@
     b.title = 'Recentrer'; b.setAttribute('aria-label', b.title);
     b.innerHTML = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>';
     b.onclick = (e) => { e.stopPropagation(); if (mode === 'rouler') NAV.recentrer(); else cadrer(); };
+    const v = LW.el('a', 'map-btn rouler-only', g);
+    const libVue = { cap: 'CAP', '3d': '3D', nord: 'N' };
+    v.title = 'Vue : cap en haut, 3D, nord en haut'; v.setAttribute('aria-label', v.title);
+    v.textContent = libVue[NAV.vue()];
+    v.onclick = (e) => { e.stopPropagation(); v.textContent = libVue[NAV.changerVue()]; };
     if (DEBUG) {
       const s = LW.el('a', 'map-btn', g);
       s.title = 'Simuler le trajet'; s.textContent = 'SIM';
@@ -189,10 +194,20 @@
     const b = bilan(), r = rc();
     // Puissance minimale ramenée à ce que la voiture accepte (une Spring à 30 kW n'exclut pas toutes les bornes)
     const cands = B.couloir(b.t, b.veh, { rayonKm: r.rayon, pMin: Math.min(r.pmin, b.veh.dcMaxKw) });
+    // Bornes hors service d'après les disponibilités en direct : écartées (sauf si imposées)
+    const horsService = cands.filter((c) => B.horsService(c.st.id) && !r.forces.includes(c.st.id)).map((c) => c.st.id);
     plan = P.planifier(b.t, b.en, b.veh, cands, { socDepart: trajet.socDepart, reserveArret: r.arret, reserveDest: r.dest,
-      forces: new Set(r.forces), bannis: new Set(r.bannis) });
-    plan.tous = cands;
+      forces: new Set(r.forces), bannis: new Set(r.bannis.concat(horsService)) });
+    plan.tous = cands; plan.horsService = horsService.length;
     planEtat = 'ok';
+    // Disponibilités en direct des bornes du couloir (au plus toutes les 10 min) : nouveau plan si l'une des bornes retenues est hors service
+    if (Date.now() - B.dispoAge() > 10 * 60e3 && cands.length) {
+      B.majDispos(cands.map((c) => c.st)).then(() => {
+        if (seq !== planSeq || !plan || !plan.ok) return;
+        if (plan.arrets.some((a) => B.horsService(a.st.id) && !a.force)) { toast('Une borne prévue est hors service : nouveau plan.'); lancerPlan(); }
+        else afficherResultats();
+      }).catch(() => {});
+    }
     afficherResultats();
     dessinerArrets();
     if (mode === 'recharge') majCoucheBornes();
@@ -300,7 +315,9 @@
     [['rgArret', r.arret], ['rgDest', r.dest], ['rgPmin', r.pmin], ['rgRayon', r.rayon]].forEach(([id, v]) =>
       document.querySelectorAll(`#${id} button`).forEach((x) => x.classList.toggle('active', +x.dataset.v === +v)));
     $('rcCompat').textContent = `Bornes retenues : prise ${V.PRISES[b.veh.prise] || b.veh.prise}, accès libre, charge à la puissance la plus basse entre la borne et la voiture (${b.veh.dcMaxKw} kW max en DC).`
-      + (plan && plan.tous ? ` ${plan.tous.length} borne${plan.tous.length > 1 ? 's' : ''} compatible${plan.tous.length > 1 ? 's' : ''} le long du trajet.` : '');
+      + (plan && plan.tous ? ` ${plan.tous.length} borne${plan.tous.length > 1 ? 's' : ''} compatible${plan.tous.length > 1 ? 's' : ''} le long du trajet.` : '')
+      + (plan && plan.horsService ? ` ${plan.horsService} écartée${plan.horsService > 1 ? 's' : ''} car hors service en ce moment.` : '')
+      + (B.dispoAge() ? ` Disponibilités mises à jour à ${new Date(B.dispoAge()).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}.` : '');
     const note = $('rcNote'), ul = $('stops');
     ul.innerHTML = ''; note.hidden = true;
     const planOk = plan && plan.ok && planEtat === 'ok';
@@ -321,6 +338,8 @@
           <div class="acts"><button type="button" data-a="voir">Voir sur la carte</button><button type="button" data-a="ban">Éviter cette borne</button>${a.force ? '<button type="button" data-a="libre">Ne plus imposer</button>' : ''}</div>`;
         li.querySelector('.t').textContent = a.st.op;
         li.querySelector('.s').textContent = `${a.st.nom || ''}${a.st.nom ? ' · ' : ''}${a.st.n} point${a.st.n > 1 ? 's' : ''} de charge · ${a.dKm < 0.3 ? 'sur la route' : 'à ' + fmtKm(a.dKm) + ' de la route'}`;
+        const dsp = B.texteDispo(a.st.id);
+        if (dsp) { const x = document.createElement('span'); x.className = 'dispo' + (/hors/.test(dsp) ? ' ko' : ''); x.textContent = ' · ' + dsp; li.querySelector('.s').appendChild(x); }
         li.querySelector('[data-a="voir"]').onclick = () => { map.setView([a.st.lat, a.st.lon], 15); sheetCtl.set('low'); };
         li.querySelector('[data-a="ban"]').onclick = () => { r.bannis.push(a.st.id); r.forces = r.forces.filter((x) => x !== a.st.id); sauver(); lancerPlan(); toast('Borne évitée : nouveau plan.'); };
         const lib = li.querySelector('[data-a="libre"]');
@@ -357,6 +376,7 @@
 
   /* --------------------------------- Bornes --------------------------------- */
   const bornesAffichees = new Map();   // id -> station (couche actuelle)
+  let bornesRoute = [];                // bornes compatibles le long de l'itinéraire suivi (mode Rouler)
   bornesLayer.on('click', (e) => {
     const f = e.feature; if (!f) return;
     const st = bornesAffichees.get(f.properties.id);
@@ -371,7 +391,8 @@
     el.querySelector('b').textContent = st.op;
     el.querySelector('.a').textContent = [st.nom, st.adr].filter(Boolean).join(' · ');
     el.querySelector('.b').textContent = `${st.pwr} kW max · ${st.n} point${st.n > 1 ? 's' : ''} · ${prises}`
-      + (veh ? ` · pour votre voiture : ${Math.round(pEff || B.puissanceUtile(st, veh))} kW` + (B.compatible(st, veh) ? '' : ' (non compatible)') : '');
+      + (veh ? ` · pour votre voiture : ${Math.round(pEff || B.puissanceUtile(st, veh))} kW` + (B.compatible(st, veh) ? '' : ' (non compatible)') : '')
+      + (B.texteDispo(st.id) ? ` · ${B.texteDispo(st.id)}` : '');
     const acts = el.querySelector('.acts');
     const btn = (txt, fn) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = txt; x.onclick = () => { map.closePopup(); fn(); }; acts.appendChild(x); };
     if (trajet && trajet.gh && mode === 'recharge' && veh) {
@@ -379,6 +400,7 @@
       if (!r.forces.includes(st.id)) btn('⚡ Imposer cet arrêt', () => { r.forces.push(st.id); r.bannis = r.bannis.filter((x) => x !== st.id); sauver(); lancerPlan(); toast('Arrêt imposé : nouveau plan.'); });
       if (!r.bannis.includes(st.id)) btn('Éviter cette borne', () => { r.bannis.push(st.id); r.forces = r.forces.filter((x) => x !== st.id); sauver(); lancerPlan(); });
     }
+    if (mode === 'rouler') btn('↪ Y aller (détour)', () => NAV.detourVers({ lat: st.lat, lng: st.lon, nom: `${st.op}${st.nom ? ' — ' + st.nom : ''}` }));
     if (trajet && trajet.gh && mode === 'tracer' && !trajet.importe) btn('+ Ajouter comme étape', () => ajouterVia({ nom: `${st.op}${st.nom ? ' — ' + st.nom : ''}`, lat: st.lat, lng: st.lon }));
     LW.popup({ maxWidth: 260 }).setLatLng([st.lat, st.lon]).setContent(el).openOn(map);
   }
@@ -387,8 +409,9 @@
   function majCoucheBornes() {
     let feats = [];
     bornesAffichees.clear();
-    if (mode === 'recharge' && plan && plan.tous && planEtat === 'ok') {
-      feats = plan.tous.map((c) => { bornesAffichees.set(c.st.id, c.st); return feature(c.st, c.pEff); });
+    if ((mode === 'recharge' && plan && plan.tous && planEtat === 'ok') || (mode === 'rouler' && bornesRoute.length)) {
+      const l = mode === 'rouler' ? bornesRoute : plan.tous;
+      feats = l.map((c) => { bornesAffichees.set(c.st.id, c.st); return feature(c.st, c.pEff); });
     } else if (mode === 'tracer' && $('optBornes').checked && B.pret()) {
       if (map.getZoom() < 7) $('bornesStatus').textContent = 'Zoomez pour voir les bornes.';
       else {
@@ -429,7 +452,7 @@
     if (m === 'recharge' && !V.actif()) m = 'tracer';
     const avant = mode;
     if (avant === 'rouler' && m !== 'rouler') {
-      NAV.arreter();
+      NAV.arreter(); clearInterval(dispoTimer); bornesRoute = [];
       if (trajet && trajet.ghBase) { trajet.gh = trajet.ghBase; delete trajet.ghBase; delete trajet.arretsRoute; }
     }
     mode = m;
@@ -443,8 +466,9 @@
     if (m === 'rouler') {
       trajet.etat = 'rouler'; sauver();
       dessinerTrajet(false);
-      NAV.demarrer({ map, trajet, veh: V.actif(), onSave: sauver, onHorsTrace: horsTrace, etapes: etapesRoute() });
+      demarrerNav();
       sheetCtl.set('low');
+      bornesEnRoute();
     } else {
       if (trajet && trajet.etat === 'rouler') { trajet.etat = 'prepare'; sauver(); }
       if (aTrajet) { dessinerTrajet(avant === 'rouler'); afficherResultats(); }
@@ -457,17 +481,42 @@
   global.addEventListener('hashchange', appliquerMode);
 
   /* ------------------------ Départ en route (Y aller) ------------------------ */
+  function demarrerNav() {
+    NAV.demarrer({ map, trajet, veh: V.actif(), onSave: sauver, onHorsTrace: horsTrace, etapes: etapesRoute(),
+      horsTrace: trajet.importe ? 'rejoindre' : ls.get('horsTrace', 'rejoindre'),
+      calculer: (pts) => R.calculer(pts, trajet.options || options(), false),
+      dispo: (e) => (e.id ? B.texteDispo(e.id) : '') });
+    majBatterieUI();
+  }
+  // Bornes compatibles le long de l'itinéraire suivi + disponibilités (toutes les 10 min s'il reste des recharges)
+  let dispoTimer = null;
+  async function bornesEnRoute() {
+    bornesRoute = [];
+    const veh = V.actif();
+    if (!veh || !trajet || !trajet.gh) return;
+    try { await B.charger(); } catch (e) { return; }
+    if (mode !== 'rouler') return;
+    bornesRoute = B.couloir(E.trace(trajet.gh.paths[0]), veh, { rayonKm: 3, pMin: Math.min(50, veh.dcMaxKw), kmMin: 0 });
+    majCoucheBornes();
+    const rafraichir = () => {
+      const ids = new Set((trajet && trajet.arretsRoute || []).map((a) => a.st.id));
+      const sts = bornesRoute.map((c) => c.st).filter((st) => ids.has(st.id) || ids.size === 0);
+      if (sts.length && mode === 'rouler') B.majDispos(sts).catch(() => {});
+    };
+    clearInterval(dispoTimer);
+    if (trajet.arretsRoute && trajet.arretsRoute.length) { rafraichir(); dispoTimer = setInterval(rafraichir, 10 * 60e3); }
+  }
   // Étapes à suivre en route : étapes de l'utilisateur + arrêts recharge (avec l'état de charge prévu)
   function etapesRoute() {
     const vias = (trajet.vias || []).map((v) => ({ lat: v.lat, lng: v.lng, nom: v.nom }));
-    const arrets = (trajet.arretsRoute || []).map((a) => ({ lat: a.st.lat, lng: a.st.lon, nom: `${a.st.op}${a.st.nom ? ' — ' + a.st.nom : ''}`, charge: { arr: a.arr, dep: a.dep, min: a.min, pEff: a.pEff } }));
+    const arrets = (trajet.arretsRoute || []).map((a) => ({ id: a.st.id, lat: a.st.lat, lng: a.st.lon, nom: `${a.st.op}${a.st.nom ? ' — ' + a.st.nom : ''}`, charge: { arr: a.arr, dep: a.dep, min: a.min, pEff: a.pEff } }));
     return vias.concat(arrets);
   }
   // Avec un plan : itinéraire recalculé en passant par les bornes, pour être guidé jusqu'à elles
   async function demarrer(sansPlan) {
     if ('speechSynthesis' in global) speechSynthesis.speak(new SpeechSynthesisUtterance(''));   // débloque la voix (geste de l'utilisateur)
     const planOk = !sansPlan && V.actif() && plan && plan.ok && planEtat === 'ok' && plan.arrets.length;
-    delete trajet.arretsRoute;
+    delete trajet.arretsRoute; delete trajet.nav;
     if (planOk) {
       trajet.arretsRoute = plan.arrets.map((a) => ({ st: { id: a.st.id, nom: a.st.nom, op: a.st.op, adr: a.st.adr, lat: a.st.lat, lon: a.st.lon, n: a.st.n, pwr: a.st.pwr, ccs: a.st.ccs, chademo: a.st.chademo, t2: a.st.t2 },
         km: a.km, arr: a.arr, dep: a.dep, min: a.min, pEff: a.pEff }));
@@ -500,7 +549,8 @@
       trajet.arretsRoute = (trajet.arretsRoute || []).filter((a) => reste(a.st.lat, a.st.lon, true));
       trajet.vias = (trajet.vias || []).filter((v) => reste(v.lat, v.lng, false));
       sauver(); dessinerTrajet(false);
-      NAV.demarrer({ map, trajet, veh: V.actif(), onSave: sauver, onHorsTrace: horsTrace, etapes: etapesRoute() });
+      demarrerNav();
+      bornesEnRoute();
     } catch (e) { toast('Recalcul impossible : ' + e.message, 'error'); }
   }
 
@@ -559,6 +609,7 @@
     ajouterRecent(d);
     const garderDepart = trajet && trajet.depart && !$('startRow').hidden;
     trajet = { dest: d, depart: garderDepart ? trajet.depart : null, vias: [], options: options(), socDepart: V.actif() ? V.soc() : null, etat: 'prepare' };
+    delete trajet.nav;
     rc();
     plan = null; planEtat = 'aucun';
     sheetCtl.set('mid');
@@ -613,6 +664,19 @@
     calculer({ sansCadrage: true });
   }
   map.on('click', (e) => {
+    if (mode === 'rouler') {
+      const el = document.createElement('div');
+      el.className = 'st-pop';
+      el.innerHTML = '<div class="acts" style="margin:0"><button type="button">↪ Détour par ici</button></div>';
+      el.querySelector('button').onclick = async () => {
+        map.closePopup();
+        let nom = 'point choisi';
+        try { nom = (await global.LWC.reverseCommune(e.latlng.lat, e.latlng.lng)) || nom; } catch (err) {}
+        NAV.detourVers({ lat: e.latlng.lat, lng: e.latlng.lng, nom });
+      };
+      LW.popup({ maxWidth: 220 }).setLatLng(e.latlng).setContent(el).openOn(map);
+      return;
+    }
     if (mode !== 'tracer' || !trajet || trajet.importe) return;
     const el = document.createElement('div');
     el.className = 'st-pop';
@@ -702,13 +766,58 @@
 
   /* -------------------------------- Rouler --------------------------------- */
   $('endBtn').onclick = () => {
-    NAV.arreter();
+    const fa = NAV.facteurAppris(), veh = V.actif();
+    if (fa && fa.mesure && fa.km >= 30 && veh) {
+      veh.facteur = Math.round(fa.ratio * 100) / 100; V.maj(veh);
+      toast(`Facteur de consommation appris : ×${veh.facteur.toFixed(2)} (gardé pour ${veh.nom}).`);
+    }
+    NAV.arreter(); clearInterval(dispoTimer); bornesRoute = [];
     trajet = null; plan = null; planEtat = 'aucun'; idb.remove('trajet');
     dessinerTrajet(false);
     $('destInput').value = ''; $('resultCard').hidden = true;
     allerA('express');
   };
   $('voiceBtn').onclick = () => NAV.basculerVoix();
+  autocomplete($('detourInput'), $('detourSugg'), (d) => {
+    $('detourInput').value = ''; $('detourSugg').innerHTML = ''; $('detourInput').blur();
+    sheetCtl.set('low');
+    NAV.detourVers({ lat: d.lat, lng: d.lng, nom: d.nom });
+  });
+  $('detourAct').onclick = () => NAV.annulerDetour();
+  $('recenterHint').onclick = () => NAV.recentrer();
+  $('rejoinBtn').onclick = () => { sheetCtl.set('low'); NAV.rejoindre('demandé'); };
+  const majHorsTraceUI = () => document.querySelectorAll('#optHorsTrace button').forEach((b) => b.classList.toggle('active', b.dataset.v === ls.get('horsTrace', 'rejoindre')));
+  document.querySelectorAll('#optHorsTrace button').forEach((b) => {
+    b.onclick = () => { ls.set('horsTrace', b.dataset.v); majHorsTraceUI(); if (mode === 'rouler') demarrerNav(); };
+  });
+  majHorsTraceUI();
+
+  // OBD : chaque lecture devient un relevé de SoC (le module rouler décide s'il compte pour le facteur)
+  function majBatterieUI() {
+    const veh = V.actif();
+    $('battLabel').hidden = $('battCard').hidden = !veh;
+    $('obdBtn').textContent = OBD.connecte() ? 'Déconnecter OBD' : 'Connecter le dongle OBD';
+    $('obdCalInfo').textContent = OBD.infoCalage();
+    const c = OBD.infoCapacite();
+    $('obdCapInfo').textContent = c ? `SoH ${c.soh.toFixed(1).replace('.', ',')} % · capacité brute ≈ ${c.brut.toFixed(1).replace('.', ',')} kWh` + (c.net ? ` · nette ≈ ${c.net.toFixed(1).replace('.', ',')} kWh` : ' · nette : 2 calages écartés de 20 points nécessaires') : '';
+    $('obdCapUse').hidden = !(c && c.net && veh);
+  }
+  $('obdBtn').onclick = () => {
+    if (OBD.connecte()) { OBD.deconnecter(); return; }
+    OBD.connecter((soc) => { NAV.releve(soc, 'obd'); $('obdCal').hidden = false; majBatterieUI(); },
+      (txt) => { $('obdStatus').textContent = txt || ''; majBatterieUI(); });
+  };
+  $('obdCalBtn').onclick = () => {
+    const err = OBD.caler(parseFloat($('obdCalInput').value));
+    if (err) toast(err, 'error'); else { $('obdCalInput').value = ''; toast('Calage enregistré.'); }
+    majBatterieUI();
+  };
+  $('obdCalReset').onclick = () => { OBD.reinitCalage(); majBatterieUI(); };
+  $('obdCapUse').onclick = () => {
+    const c = OBD.infoCapacite(), veh = V.actif();
+    if (!c || !c.net || !veh) return;
+    veh.battKwh = c.net; V.maj(veh); majChip(); toast(`Capacité utile réglée à ${String(c.net).replace('.', ',')} kWh.`);
+  };
   let socEdit = 80;
   $('socPill').onclick = () => {
     socEdit = Math.round(NAV.socNow() || 50);
