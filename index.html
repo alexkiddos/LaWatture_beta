@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#0B0B0E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<title>LaWatture β</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="./carte.css" />
+<link rel="stylesheet" href="./app.css" />
+<script src="./carte.js"></script>
+<script src="./commun.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <input type="file" id="fileInput" accept=".gpx,.json,.geojson,application/json,application/gpx+xml" hidden>
+  <div class="sheet-drag-buffer" id="sheetBuffer" aria-hidden="true"></div>
+
+  <div class="sheet" id="sheet">
+    <div class="sheet-handle-zone" id="sheetHandle"><span class="sheet-handle" aria-hidden="true"></span></div>
+
+    <div class="sheet-pinned" id="sheetPinned">
+      <!-- Barre d'étapes : parcours complet uniquement -->
+      <nav class="steps" id="steps" aria-label="Étapes du trajet">
+        <a href="#tracer" data-step="tracer"><span>1</span> Tracer</a>
+        <a href="#recharge" data-step="recharge"><span>2</span> Recharge</a>
+        <a href="#rouler" data-step="rouler"><span>3</span> Rouler</a>
+      </nav>
+
+      <!-- EXPRESS : un seul champ -->
+      <div class="pin" data-pin="express">
+        <div class="search-row">
+          <label class="search" for="destInput">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+            <input id="destInput" type="search" placeholder="Où allez-vous ?" autocomplete="off" enterkeyhint="search">
+          </label>
+          <button type="button" class="chip-veh" id="vehChip" aria-label="Véhicule"></button>
+        </div>
+      </div>
+
+      <!-- ROULER : prochaine manœuvre + pastille SoC -->
+      <div class="pin" data-pin="rouler">
+        <div class="maneuver" id="maneuver">
+          <img id="manIcon" alt="" />
+          <div class="maneuver-txt">
+            <div class="maneuver-dist" id="manDist">—</div>
+            <div class="maneuver-name" id="manText">Recherche de la position…</div>
+          </div>
+        </div>
+        <div class="drive-row">
+          <div><b id="etaTime">--:--</b><small>arrivée</small></div>
+          <div><b id="remKm">—</b><small>restants</small></div>
+          <button type="button" class="soc-pill" id="socPill" aria-label="Batterie : toucher pour corriger"><b id="socNow">—</b><small id="socArr"></small></button>
+        </div>
+        <div class="next-stop" id="nextStop" hidden></div>
+      </div>
+    </div>
+
+    <div class="sheet-body" id="sheetBody">
+
+      <!-- ===================== EXPRESS ===================== -->
+      <section class="view" data-view="express">
+        <div id="startRow" class="start-row" hidden>
+          <label class="search small" for="startInput">
+            <span class="dot dot-start" aria-hidden="true"></span>
+            <input id="startInput" type="search" placeholder="Départ (position indisponible)" autocomplete="off">
+          </label>
+        </div>
+        <ul class="suggestions" id="suggestions"></ul>
+        <div id="recentsBlock">
+          <div class="label">Récents</div>
+          <ul class="suggestions" id="recents"></ul>
+          <p class="hint" id="recentsEmpty">Tapez une adresse, une ville ou un lieu. Le départ est votre position.</p>
+          <button type="button" class="btn-link left" id="exImport">Importer un fichier GPX / JSON</button>
+        </div>
+
+        <div class="card result" id="resultCard" hidden>
+          <div class="result-dest" id="resDest"></div>
+          <div class="result-stats">
+            <div><b id="resTime">—</b><small>durée</small></div>
+            <div><b id="resKm">—</b><small>distance</small></div>
+            <div><b id="resToll">—</b><small>péages</small></div>
+            <div id="resSocBlock"><b id="resSoc">—</b><small id="resSocLbl">à l'arrivée</small></div>
+          </div>
+          <div class="charge-note" id="chargeNote" hidden></div>
+          <ol class="mini-stops" id="miniStops" hidden></ol>
+          <button type="button" class="btn btn-primary btn-big" id="goBtn">Y aller</button>
+          <button type="button" class="btn-link" id="optionsLink">Options du trajet ›</button>
+        </div>
+        <div class="loading" id="loading" hidden>Calcul de l'itinéraire…</div>
+      </section>
+
+      <!-- ===================== TRACER (options complètes) ===================== -->
+      <section class="view" data-view="tracer">
+        <div class="card route-card">
+          <div class="route-line clickable" id="trDepartLine"><span class="dot dot-start"></span><span id="trDepart">Ma position</span><span class="edit">Modifier</span></div>
+          <ul class="vias" id="trVias"></ul>
+          <div class="route-line clickable" id="trDestLine"><span class="dot dot-end"></span><span id="trDest">—</span><span class="edit">Modifier</span></div>
+          <div class="point-edit" id="pointEdit" hidden>
+            <label class="search small" for="pointInput">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+              <input id="pointInput" type="search" autocomplete="off">
+            </label>
+            <button type="button" class="btn-link" id="pointMyPos" hidden>📍 Utiliser ma position</button>
+            <ul class="suggestions" id="pointSugg"></ul>
+            <button type="button" class="btn-link" id="pointCancel">Annuler</button>
+          </div>
+          <div class="route-actions" id="trRouteActions">
+            <button type="button" class="btn-link" id="trAddVia">+ Ajouter une étape</button>
+            <button type="button" class="btn-link" id="trReverse">⇅ Inverser</button>
+          </div>
+          <p class="hint small-hint" id="trTapHint">Astuce : touchez la carte pour ajouter une étape à cet endroit.</p>
+        </div>
+
+        <div id="altBlock" hidden>
+          <div class="label">Itinéraires</div>
+          <div class="alts" id="alts"></div>
+        </div>
+
+        <div class="card">
+          <div class="result-stats">
+            <div><b id="trTime">—</b><small>durée</small></div>
+            <div><b id="trKm">—</b><small>distance</small></div>
+            <div><b id="trToll">—</b><small>péages</small></div>
+            <div><b id="trEle">—</b><small>dénivelé +</small></div>
+          </div>
+        </div>
+
+        <div class="label">Options</div>
+        <div class="card" id="optsCard">
+          <label class="opt"><span>Éviter les péages</span><input type="checkbox" id="optToll" class="switch"></label>
+          <label class="opt"><span>Éviter les autoroutes</span><input type="checkbox" id="optMotorway" class="switch"></label>
+          <div class="opt-col">
+            <span>Vitesse maximale</span>
+            <div class="segmented" id="optSpeed">
+              <button type="button" data-v="none" class="active">Libre</button><button type="button" data-v="130">130</button><button type="button" data-v="120">120</button><button type="button" data-v="110">110</button><button type="button" data-v="90">90</button>
+            </div>
+          </div>
+        </div>
+        <p class="hint" id="importHint" hidden>Trace importée : elle est suivie telle quelle (les options de calcul ne s'appliquent pas).</p>
+        <div class="card">
+          <label class="opt"><span>Afficher les bornes (≥ 50 kW)</span><input type="checkbox" id="optBornes" class="switch"></label>
+          <div class="hint small-hint" id="bornesStatus"></div>
+        </div>
+        <button type="button" class="btn" id="trImport">Importer un fichier GPX / JSON</button>
+
+        <button type="button" class="btn btn-primary btn-big" id="trNext">Bornes et recharge →</button>
+        <button type="button" class="btn-link" id="trGo">Démarrer sans plan de recharge</button>
+      </section>
+
+      <!-- ===================== RECHARGE ===================== -->
+      <section class="view" data-view="recharge">
+        <div class="card">
+          <div class="veh-line"><span id="rcVeh">—</span><button type="button" class="btn-link" id="rcVehEdit">Modifier</button></div>
+          <div class="opt-col">
+            <span>Batterie au départ</span>
+            <div class="stepper" id="rcSoc">
+              <button type="button" data-d="-5">−5</button><b id="rcSocVal">80 %</b><button type="button" data-d="5">+5</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card plan-summary" id="planSummary">
+          <div class="result-stats">
+            <div><b id="plTotal">—</b><small>durée totale</small></div>
+            <div><b id="plStops">—</b><small>arrêts</small></div>
+            <div><b id="plCharge">—</b><small>de charge</small></div>
+            <div><b id="plArr">—</b><small>à l'arrivée</small></div>
+          </div>
+          <div class="charge-note" id="rcNote" hidden></div>
+          <svg class="profil" id="profil" viewBox="0 0 320 110" preserveAspectRatio="none" aria-label="Profil de batterie le long du trajet"></svg>
+          <div class="profil-axis"><span>0 km</span><span id="profilKm"></span></div>
+        </div>
+
+        <ul class="stops" id="stops"></ul>
+
+        <div class="label">Réglages de la recharge</div>
+        <div class="card">
+          <div class="opt-col"><span>Arrivée minimale aux arrêts</span>
+            <div class="segmented" id="rgArret"><button type="button" data-v="5">5 %</button><button type="button" data-v="10">10 %</button><button type="button" data-v="15">15 %</button><button type="button" data-v="20">20 %</button></div></div>
+          <div class="opt-col"><span>Arrivée minimale à destination</span>
+            <div class="segmented" id="rgDest"><button type="button" data-v="5">5 %</button><button type="button" data-v="10">10 %</button><button type="button" data-v="20">20 %</button><button type="button" data-v="30">30 %</button></div></div>
+          <div class="opt-col"><span>Puissance minimale des bornes</span>
+            <div class="segmented" id="rgPmin"><button type="button" data-v="0">Toutes</button><button type="button" data-v="50">50 kW</button><button type="button" data-v="100">100 kW</button><button type="button" data-v="150">150 kW</button></div></div>
+          <div class="opt-col"><span>Écart maximal à la route</span>
+            <div class="segmented" id="rgRayon"><button type="button" data-v="1">1 km</button><button type="button" data-v="3">3 km</button><button type="button" data-v="5">5 km</button><button type="button" data-v="10">10 km</button></div></div>
+        </div>
+        <p class="hint" id="rcCompat"></p>
+        <button type="button" class="btn btn-primary btn-big" id="rcGo">Démarrer →</button>
+      </section>
+
+      <!-- ===================== ROULER ===================== -->
+      <section class="view" data-view="rouler">
+        <div class="label">À venir</div>
+        <ul class="timeline" id="timeline"></ul>
+        <div class="row-actions">
+          <button type="button" class="btn" id="voiceBtn"></button>
+          <button type="button" class="btn btn-danger" id="endBtn">Terminer</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ===================== PROFIL VÉHICULE (premier lancement / modifier) ===================== -->
+  <div class="dialog" id="vehDialog" hidden>
+    <div class="dialog-box" role="dialog" aria-modal="true" aria-labelledby="vehTitle">
+      <h2 id="vehTitle">Votre véhicule</h2>
+      <p class="hint">Il sert à prévoir la batterie et les recharges. Vous pourrez le modifier à tout moment.</p>
+      <label class="field">Modèle
+        <select id="vehModel"></select>
+      </label>
+      <details id="vehDetails">
+        <summary>Réglages détaillés</summary>
+        <div class="grid">
+          <label class="field">Nom<input id="vNom" type="text" maxlength="40"></label>
+          <label class="field">Capacité utile (kWh)<input id="vBatt" type="number" inputmode="decimal" step="0.1"></label>
+          <label class="field">Conso WLTP (kWh/100)<input id="vWltp" type="number" inputmode="decimal" step="0.1"></label>
+          <label class="field">Conso à 90 km/h<input id="vC90" type="number" inputmode="decimal" step="0.1"></label>
+          <label class="field">Masse (kg)<input id="vMasse" type="number" inputmode="numeric" step="10"></label>
+          <label class="field">Puissance DC max (kW)<input id="vDc" type="number" inputmode="numeric" step="5"></label>
+          <label class="field">Prise rapide<select id="vPrise"></select></label>
+        </div>
+      </details>
+      <label class="field">Batterie actuelle
+        <div class="stepper" id="vSoc"><button type="button" data-d="-5">−5</button><b id="vSocVal">80 %</b><button type="button" data-d="5">+5</button></div>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" class="btn-link" id="vehNone">Je n'ai pas de voiture électrique</button>
+        <button type="button" class="btn btn-primary" id="vehSave">Enregistrer</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Correction du SoC en route -->
+  <div class="dialog" id="socDialog" hidden>
+    <div class="dialog-box" role="dialog" aria-modal="true" aria-labelledby="socTitle">
+      <h2 id="socTitle">Batterie affichée par la voiture</h2>
+      <div class="stepper big" id="socStep">
+        <button type="button" data-d="-5">−5</button><button type="button" data-d="-1">−1</button><b id="socStepVal">—</b><button type="button" data-d="1">+1</button><button type="button" data-d="5">+5</button>
+      </div>
+      <p class="hint">La prévision repart de cette valeur.</p>
+      <div class="dialog-actions">
+        <button type="button" class="btn-link" id="socCancel">Annuler</button>
+        <button type="button" class="btn btn-primary" id="socSave">Valider</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/stockage.js"></script>
+  <script src="./js/vehicules.js"></script>
+  <script src="./js/energie.js"></script>
+  <script src="./js/routage.js"></script>
+  <script src="./js/bornes.js"></script>
+  <script src="./js/plan.js"></script>
+  <script src="./js/import.js"></script>
+  <script src="./js/rouler.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>

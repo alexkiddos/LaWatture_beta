@@ -1,0 +1,106 @@
+/* carte.css — habillage commun des cartes MapLibre (GeoRouter, Roadbook VE) */
+.maplibregl-map { font-family: 'Inter', -apple-system, sans-serif; }
+.lw-marker { cursor: pointer; }
+.lw-marker[style*="pointer-events: none"] { cursor: default; }
+
+/* ===== Boutons de carte : mêmes tuiles que les boutons de l'app (coins 12 px, bordure, icônes au trait) =====
+   Chaque bouton est une tuile séparée ; couleurs reprises des variables de la page (jour / nuit). */
+.maplibregl-map { --lw-ctl: 38px; --lw-ctl-ico: 19px; --lw-ctl-gap: 8px; }
+@media (max-width: 380px), (max-height: 420px) {
+  .maplibregl-map { --lw-ctl: 42px; --lw-ctl-ico: 21px; }
+  /* Pas de + / − sur petit écran : pincer pour zoomer */
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { display: none; }
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group { background: transparent; box-shadow: none; border-radius: 0;
+  display: flex; flex-direction: column; gap: var(--lw-ctl-gap); overflow: visible; }
+.maplibregl-ctrl-top-left > .maplibregl-ctrl, .maplibregl-ctrl-top-right > .maplibregl-ctrl { margin-top: var(--lw-ctl-gap); }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a,
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button {
+  position: relative; display: flex; align-items: center; justify-content: center; flex: none;
+  width: var(--lw-ctl); height: var(--lw-ctl); padding: 0; margin: 0; box-sizing: border-box;
+  background: var(--bg, #fff); color: var(--text, #111114); border: 1px solid var(--line-strong, #C3C4CB); border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.10), 0 3px 10px rgba(0,0,0,.08);
+  text-decoration: none; cursor: pointer; line-height: 1; -webkit-tap-highlight-color: transparent;
+  font: 700 12px/1 'Space Grotesk', 'Inter', -apple-system, sans-serif; letter-spacing: -.02em;
+  transition: background-color .12s, color .12s, border-color .12s, transform .08s; }
+/* Survol : uniquement avec une vraie souris (sur écran tactile, :hover reste collé après le tap), et
+   jamais sur un bouton activé — sinon le fond redevenait blanc/noir sous une icône blanche/noire. */
+@media (hover: hover) {
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a:not(.active-mode):not(.active-track):not(.follow-paused):hover,
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button:not(:disabled):not(.active-mode):not(.active-track):not(.follow-paused):hover { background: var(--bg, #fff); filter: brightness(0.96); }
+  .maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > :is(.active-mode, .active-track, .follow-paused):hover { filter: brightness(1.08); }
+}
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > a:active,
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > button:active { transform: scale(.94); }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > :focus-visible { outline: 2px solid var(--accent, #0B72E7); outline-offset: 2px; }
+/* Icônes au trait, comme le bandeau de l'app (Réglages, Accueil…) */
+.maplibregl-ctrl-group > a > svg { width: var(--lw-ctl-ico); height: var(--lw-ctl-ico); flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* États : actif (bleu de l'app), suivi en pause (orange) */
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > .active-track,
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > .active-mode { background: var(--accent, #0B72E7); border-color: var(--accent, #0B72E7); color: var(--on-accent, #fff); }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > .follow-paused { background: #F59E0B; border-color: #F59E0B; color: #fff; }
+/* Zoom + / − (ordinateur) : deux tuiles accolées, icônes redessinées au trait */
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group:has(> .maplibregl-ctrl-zoom-in) { gap: 0; }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > .maplibregl-ctrl-zoom-in { border-radius: 12px 12px 0 0; border-bottom-color: var(--border, #EBEBEE); box-shadow: 0 1px 2px rgba(0,0,0,.10); }
+.maplibregl-map .maplibregl-ctrl.maplibregl-ctrl-group > .maplibregl-ctrl-zoom-out { border-radius: 0 0 12px 12px; border-top: none; }
+.maplibregl-ctrl-group > button .maplibregl-ctrl-icon { width: var(--lw-ctl-ico); height: var(--lw-ctl-ico); background: currentColor;
+  -webkit-mask: var(--lw-ico) center / contain no-repeat; mask: var(--lw-ico) center / contain no-repeat; }
+.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon { --lw-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon { --lw-ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E"); }
+/* Petit chiffre en bas à droite d'une tuile (transparence, orientation) */
+.lw-ctl-badge { position: absolute; right: 3px; bottom: 3px; font: 700 9px/1 'Space Grotesk', 'Inter', sans-serif; letter-spacing: -.02em; color: var(--muted, #6B6B72); pointer-events: none; }
+.active-mode > .lw-ctl-badge, .active-track > .lw-ctl-badge { color: inherit; opacity: .85; }
+
+/* Popups : coins arrondis, marges compactes (smartphone) */
+.maplibregl-popup-content { border-radius: 10px; padding: 8px 10px; box-shadow: 0 3px 14px rgba(0,0,0,0.3); color: #111114; }
+.maplibregl-popup-close-button { font-size: 18px; width: 24px; height: 24px; line-height: 20px; color: #666; }
+.maplibregl-popup-close-button:hover { background: transparent; color: #000; }
+
+/* Attribution compacte, discrète */
+.maplibregl-ctrl-attrib { font-size: 10px; }
+
+/* Bouton de transparence des tracés (LW.opacityControl) et son panneau */
+.lw-op-pop { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--bg, #fff); color: var(--text, #111114); border: 1px solid var(--line-strong, #C3C4CB); border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,0.18); }
+.lw-op-row { display: flex; gap: 4px; }
+.lw-op-lvl { min-width: 46px; height: 36px; border: 1px solid var(--line-strong, #C3C4CB); border-radius: 10px; background: var(--panel-2, #E9EAED); color: var(--text, #111); font: 700 12px 'Space Grotesk', 'Inter', sans-serif; cursor: pointer; padding: 0 6px; }
+.lw-op-lvl.on { background: var(--accent, #0B72E7); border-color: var(--accent, #0B72E7); color: var(--on-accent, #fff); }
+/* Curseur dessiné entièrement ici : Roadbook remet tous les champs à « appearance: none », ce qui
+   effaçait la piste du curseur natif (seul le rond restait visible). */
+.lw-op-pop input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 32px; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+.lw-op-pop input[type="range"]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--panel-2, #E9EAED), var(--accent, #0B72E7)); }
+.lw-op-pop input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(to right, var(--panel-2, #E9EAED), var(--accent, #0B72E7)); }
+.lw-op-pop input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%; background: var(--bg, #fff); border: 3px solid var(--accent, #0B72E7); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+.lw-op-pop input[type="range"]::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--bg, #fff); border: 3px solid var(--accent, #0B72E7); box-shadow: 0 1px 4px rgba(0,0,0,0.3); }
+
+/* Boutons de la carte toujours au-dessus des épingles, stations, curseur et étiquettes (marqueurs DOM,
+   z-index jusqu'à ~2000) : sinon une épingle ou une étiquette ouverte pouvait recouvrir un bouton. */
+.maplibregl-ctrl-top-left, .maplibregl-ctrl-top-right, .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-bottom-right { z-index: 2500; }
+
+/* ===== Menus de carte (LW.menu) : panneau flottant au-dessus de tout, à côté de son bouton ===== */
+.lw-menu { position: fixed; z-index: 3000; margin: 0; box-sizing: border-box; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow: auto; font: 400 13px/1.3 'Inter', -apple-system, sans-serif; }
+.lw-menu[hidden] { display: none !important; }
+.lw-menu.lw-panel { padding: 10px 12px; min-width: 210px; background: var(--bg, #fff); color: var(--text, #111114);
+  border: 1px solid var(--line-strong, #C3C4CB); border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,.18); }
+.lw-menu .lw-menu-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted, #6B6B72); margin-bottom: 6px; }
+.lw-menu label { display: flex; align-items: center; gap: 8px; padding: 7px 0; cursor: pointer; }
+.lw-menu label + .lw-menu-title { margin-top: 8px; }
+.lw-menu input[type="checkbox"], .lw-menu input[type="radio"] { -webkit-appearance: auto; appearance: auto; margin: 0; accent-color: var(--accent, #0B72E7); width: 18px; height: 18px; flex: none; }
+
+/* ===== Feuille du bas posée sur la carte (portrait ; le paysage garde le panneau latéral de la page) ===== */
+@media not all and (orientation: landscape) and (min-width: 560px) {
+  body.lw-sheet-overlay #map { position: fixed; inset: 0; width: auto; height: auto !important; min-height: 0; }
+  body.lw-sheet-overlay .sheet { position: fixed; left: 0; right: 0; bottom: 0; box-sizing: border-box;
+    transition: transform .28s cubic-bezier(.4,0,.2,1); will-change: transform;
+    border-radius: 16px 16px 0 0; box-shadow: 0 -4px 18px rgba(0,0,0,.14); }
+  body.lw-sheet-overlay .sheet.lw-notrans, body.lw-sheet-overlay .sheet.dragging { transition: none; }
+  /* Zone de préhension élargie au-dessus de la feuille, et boutons du bas de carte (échelle, crédits) qui la suivent */
+  body.lw-sheet-overlay .sheet-drag-buffer { bottom: 0 !important; transform: translateY(calc(-1 * var(--lw-sheet-h, 0px))); }
+  body.lw-sheet-overlay .maplibregl-ctrl-bottom-left, body.lw-sheet-overlay .maplibregl-ctrl-bottom-right {
+    transform: translateY(calc(-1 * var(--lw-sheet-h, 0px))); }
+  html.lw-sheet-moving body.lw-sheet-overlay .sheet-drag-buffer,
+  html.lw-sheet-moving body.lw-sheet-overlay .maplibregl-ctrl-bottom-left,
+  html.lw-sheet-moving body.lw-sheet-overlay .maplibregl-ctrl-bottom-right { transition: transform .28s cubic-bezier(.4,0,.2,1); }
+}
+@media (prefers-color-scheme: dark) { .lw-menu { color-scheme: dark; } }
