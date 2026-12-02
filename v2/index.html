@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1" />
+<meta name="theme-color" content="#0E1621" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<title>LaWatture</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" />
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="./carte.css" />
+<link rel="stylesheet" href="./app.css" />
+<script src="./carte.js"></script>
+<script src="./commun.js"></script>
+</head>
+<body>
+<div id="map"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="fileInput" accept=".gpx,.json,.geojson,application/json,application/gpx+xml" hidden>
+<input type="datetime-local" id="departInput" class="sr-only" tabindex="-1" aria-hidden="true">
+
+<!-- Boutons et cartouches posés sur la carte -->
+<button class="mbtn" id="btnMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+<div class="route-head" id="routeHead" hidden>
+  <button class="mbtn sm" id="rhBack" aria-label="Modifier le trajet"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+  <button class="rh-text" id="rhText"><b id="rhTitle">—</b><span id="rhSub"></span></button>
+  <button class="mbtn sm" id="rhOpts" aria-label="Options d'itinéraire"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
+</div>
+<div class="legend" id="legend" hidden><span><i class="pay"></i>Payant</span><span><i class="free"></i>Gratuit</span></div>
+<div class="mcol" id="mapCol">
+  <button class="mbtn" id="btnFond" aria-label="Fond de carte"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 16 10 5 10-5"/></svg></button>
+  <button class="mbtn" id="btnPos" aria-label="Ma position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="mbtn" id="btnCadrer" aria-label="Voir tout le trajet" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+<div class="pop" id="pop" hidden></div>
+
+<!-- Tiroir -->
+<div class="sheet-drag-buffer" id="sheetBuffer" aria-hidden="true"></div>
+<div class="sheet" id="sheet" data-view="accueil">
+  <div class="sheet-handle-zone" id="sheetHandle"><span class="sheet-handle" aria-hidden="true"></span></div>
+  <div class="sheet-pinned" id="sheetPinned">
+    <!-- Accueil -->
+    <div class="pin" data-v="accueil">
+      <button class="search-btn" id="homeSearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>Où allez-vous ?</button>
+    </div>
+    <!-- Recherche -->
+    <div class="pin" data-v="recherche">
+      <div class="search-row">
+        <button class="ibtn" id="srBack" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <input id="srInput" type="search" placeholder="Rechercher un lieu, une adresse" autocomplete="off" enterkeyhint="search">
+      </div>
+      <div class="sr-ctx" id="srCtx"></div>
+    </div>
+    <!-- Éditeur -->
+    <div class="pin" data-v="editeur">
+      <div class="head-row">
+        <button class="ibtn" id="edBack" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <h2>Trajet</h2>
+        <button class="chip-btn" id="edOpts"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Options</button>
+      </div>
+    </div>
+    <!-- Options -->
+    <div class="pin" data-v="options">
+      <div class="head-row"><h2>Options d'itinéraire</h2><button class="primary sm" id="opDone">Terminé</button></div>
+    </div>
+    <!-- Itinéraire -->
+    <div class="pin" data-v="itineraire">
+      <div class="sum" id="itSum"></div>
+      <div class="act-row">
+        <button class="sq" id="itSave" aria-label="Enregistrer le trajet"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></button>
+        <button class="sq" id="itShare" aria-label="Partager le trajet"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+        <button class="primary grow" id="itGo"><svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>Rouler</button>
+      </div>
+    </div>
+    <!-- Feuille de route -->
+    <div class="pin" data-v="feuille">
+      <div class="head-row"><button class="ibtn" id="frBack" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><h2>Feuille de route</h2></div>
+    </div>
+    <!-- Aperçu -->
+    <div class="pin" data-v="apercu">
+      <div class="head-row"><button class="ibtn" id="apBack" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><h2>Aperçu de la trace</h2><button class="link" id="apDetail">Détail complet ›</button></div>
+      <div class="stats3" id="apStats"></div>
+      <button class="primary wide" id="apGo"><svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>Lancer le guidage</button>
+    </div>
+    <!-- Détail -->
+    <div class="pin" data-v="detail">
+      <div class="head-row"><button class="ibtn" id="dtBack" aria-label="Revenir à l'aperçu"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><div class="grow"><h2>Détail de la trace</h2><div class="muted small" id="dtSub"></div></div></div>
+    </div>
+  </div>
+
+  <div class="sheet-body" id="sheetBody">
+    <!-- Accueil -->
+    <div class="view" data-v="accueil">
+      <div class="quick">
+        <button class="qbtn" data-fav="maison"><svg viewBox="0 0 24 24" class="c-green"><path d="M3 11 12 3l9 8v10H3V11Z"/></svg>Maison</button>
+        <button class="qbtn" data-fav="travail"><svg viewBox="0 0 24 24" class="c-blue"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg>Travail</button>
+        <button class="qbtn" id="qFavs"><svg viewBox="0 0 24 24" class="c-amber"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>Favoris</button>
+      </div>
+      <section id="favSec"><h3>Favoris</h3><div class="list" id="favList"></div></section>
+      <section id="tripSec"><h3>Trajets enregistrés</h3><div class="list" id="tripList"></div></section>
+      <section id="recSec"><h3>Récents</h3><div class="list" id="recList"></div></section>
+      <button class="dashed" id="homeImport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span><b>Importer un tracé</b><small>GPX, GeoJSON ou fichier GeoRouter</small></span></button>
+    </div>
+    <!-- Recherche -->
+    <div class="view" data-v="recherche"><div class="list" id="srList"></div></div>
+    <!-- Éditeur -->
+    <div class="view" data-v="editeur">
+      <div class="pts" id="ptList"></div>
+      <div class="row2">
+        <button class="dashed grow" id="edAdd">+ Ajouter un arrêt</button>
+        <button class="sq" id="edSwap" aria-label="Inverser le trajet"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
+      </div>
+      <div class="card" id="ptEdit" hidden></div>
+      <button class="card row-btn" id="edDepart"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="grow">Départ</span><span class="muted" id="edDepartVal">Maintenant</span><span class="muted">›</span></button>
+      <div class="sticky-go"><button class="primary wide" id="edPlan">Planifier</button></div>
+    </div>
+    <!-- Options -->
+    <div class="view" data-v="options">
+      <h3>Optimiser pour</h3>
+      <div class="seg" id="opOptim"><button data-v="temps">Temps</button><button data-v="cout">Coût</button><button data-v="distance">Distance</button></div>
+      <h3>Vitesse sur autoroute</h3>
+      <div class="seg" id="opVitesse"><button data-v="80">80 %</button><button data-v="90">90 %</button><button data-v="100">100 %</button></div>
+      <p class="muted small">Part des limitations que vous roulez en général : allonge les temps sur autoroute.</p>
+      <h3>Éviter</h3>
+      <div class="card toggles">
+        <label class="tog"><span>Péages</span><input type="checkbox" id="opPeages"><i></i></label>
+        <label class="tog"><span>Autoroutes</span><input type="checkbox" id="opAutoroutes"><i></i></label>
+        <label class="tog"><span>Ferries</span><input type="checkbox" id="opFerries"><i></i></label>
+      </div>
+    </div>
+    <!-- Itinéraire -->
+    <div class="view" data-v="itineraire">
+      <div class="alts" id="itAlts"></div>
+      <div class="stats4" id="itStats"></div>
+      <button class="card row-btn" id="itFeuille"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="grow"><b>Feuille de route</b></span><span class="muted" id="itFeuilleSub"></span><span class="muted">›</span></button>
+      <button class="card row-btn" id="itGpx"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span class="grow">Exporter en GPX</span><span class="muted">›</span></button>
+      <p class="muted small center" id="itNote"></p>
+    </div>
+    <!-- Feuille de route -->
+    <div class="view" data-v="feuille"><div id="frBody"></div></div>
+    <!-- Aperçu -->
+    <div class="view" data-v="apercu"><div id="apBar"></div><div class="list" id="apLegs"></div><p class="muted small center" id="apNote"></p></div>
+    <!-- Détail -->
+    <div class="view" data-v="detail"><div id="dtBody"></div></div>
+  </div>
+</div>
+
+<!-- Panneaux -->
+<div class="panel" id="panelFond" hidden>
+  <div class="head-row"><h2>Fond de carte</h2><button class="ibtn" data-close aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="fonds">
+    <button class="fond" data-fond="lawatture"><span class="vign v-lw"></span>LaWatture</button>
+    <button class="fond" data-fond="osm"><span class="vign v-osm"></span>OpenStreetMap</button>
+  </div>
+  <div class="card toggles">
+    <label class="tog"><span>Péages en couleur<small>Tronçons payants en orange</small></span><input type="checkbox" id="pfPeages"><i></i></label>
+    <label class="tog"><span>Itinéraires alternatifs<small>Tracés gris à toucher</small></span><input type="checkbox" id="pfAlts"><i></i></label>
+  </div>
+  <label class="slider"><span>Opacité du tracé</span><input type="range" id="pfOpa" min="30" max="100" step="5"><b id="pfOpaVal"></b></label>
+</div>
+<div class="panel" id="panelMenu" hidden>
+  <div class="head-row"><h2>LaWatture <span class="badge">prototype v2</span></h2><button class="ibtn" data-close aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="list">
+    <button class="item" id="mnFond"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 16 10 5 10-5"/></svg><span><b>Fond de carte</b><small>LaWatture ou OpenStreetMap</small></span></button>
+    <button class="item" id="mnImport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span><b>Importer un tracé</b><small>GPX, GeoJSON, GeoRouter</small></span></button>
+    <button class="item" id="mnOpts"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span><b>Options d'itinéraire</b><small>Péages, autoroutes, vitesse</small></span></button>
+    <a class="item" href="../"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3"/></svg><span><b>Version actuelle de la beta</b><small>Avec la recharge et le guidage complet</small></span></a>
+  </div>
+  <p class="muted small">Prototype de la nouvelle interface : accueil et itinéraire. Le guidage arrive dans la prochaine étape.</p>
+</div>
+<div class="scrim" id="scrim" hidden></div>
+<div class="dlg" id="dlg" hidden role="dialog" aria-modal="true">
+  <h2 id="dlgTitle"></h2>
+  <input id="dlgInput" type="text">
+  <div class="row2"><button class="ghost grow" id="dlgCancel">Annuler</button><button class="primary grow" id="dlgOk">OK</button></div>
+</div>
+
+<script src="./js/base.js"></script>
+<script src="./js/routage.js"></script>
+<script src="./js/trace.js"></script>
+<script src="./js/import.js"></script>
+<script src="./js/app.js"></script>
+<script>
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+</script>
+</body>
+</html>
