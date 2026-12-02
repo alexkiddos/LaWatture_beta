@@ -123,9 +123,9 @@
     <div class="view" data-v="options">
       <h3>Optimiser pour</h3>
       <div class="seg" id="opOptim"><button data-v="temps">Temps</button><button data-v="cout">Coût</button><button data-v="distance">Distance</button></div>
-      <h3>Vitesse sur autoroute</h3>
-      <div class="seg" id="opVitesse"><button data-v="80">80 %</button><button data-v="90">90 %</button><button data-v="100">100 %</button></div>
-      <p class="muted small">Part des limitations que vous roulez en général : allonge les temps sur autoroute.</p>
+      <h3>Limite de vitesse</h3>
+      <div class="seg" id="opLimite"><button data-v="0">Aucune</button><button data-v="130">130</button><button data-v="110">110</button><button data-v="90">90</button></div>
+      <p class="muted small">Vitesse maximale en km/h que vous ne dépassez pas : les temps de trajet et le choix de la route en tiennent compte. «&nbsp;Aucune&nbsp;» suit les limitations de chaque route.</p>
       <h3>Éviter</h3>
       <div class="card toggles">
         <label class="tog"><span>Péages</span><input type="checkbox" id="opPeages"><i></i></label>
@@ -179,7 +179,7 @@
   <div class="list">
     <button class="item" id="mnFond"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 16 10 5 10-5"/></svg><span><b>Fond de carte</b><small>LaWatture ou OpenStreetMap</small></span></button>
     <button class="item" id="mnImport"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span><b>Importer un tracé</b><small>GPX, GeoJSON, GeoRouter</small></span></button>
-    <button class="item" id="mnOpts"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span><b>Options d'itinéraire</b><small>Péages, autoroutes, vitesse</small></span></button>
+    <button class="item" id="mnOpts"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span><b>Options d'itinéraire</b><small>Péages, autoroutes, limite de vitesse</small></span></button>
   </div>
   <p class="muted small">Nouvelle interface : accueil et itinéraire. Le guidage arrive dans la prochaine étape.</p>
 </div>

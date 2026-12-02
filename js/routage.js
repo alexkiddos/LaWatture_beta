@@ -29,13 +29,13 @@
     }
   }
 
-  // points : [{lat, lng, kind}] ; options : { eviterPeages, eviterAutoroutes, eviterFerries, vitesse (80|90|100) }
+  // points : [{lat, lng, kind}] ; options : { eviterPeages, eviterAutoroutes, eviterFerries, limite (km/h, 0 = aucune) }
   function charge(points, o, variante) {
     const priority = [], speed = [];
     if (o.eviterPeages || variante === 'eco') priority.push({ if: 'toll == ALL', multiply_by: variante === 'eco' ? '0.02' : '0.1' });
     if (o.eviterAutoroutes) priority.push({ if: 'road_class == MOTORWAY', multiply_by: '0.1' });
     if (o.eviterFerries) priority.push({ if: 'road_environment == FERRY', multiply_by: '0' });
-    if (o.vitesse && o.vitesse < 100) speed.push({ if: 'road_class == MOTORWAY', multiply_by: String(o.vitesse / 100) });
+    if (o.limite > 0) speed.push({ if: 'true', limit_to: String(o.limite) });   // plafond de vitesse sur toutes les routes
     const p = {
       points: points.map((x) => [x.lng, x.lat]), profile: 'car', points_encoded: false,
       details: ['street_ref', 'toll', 'road_class'], instructions: true, locale: 'fr', elevation: false,

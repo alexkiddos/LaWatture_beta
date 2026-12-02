@@ -17,8 +17,8 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   un arrêt à cet endroit.
 - **Éditeur de trajet** : départ (ma position ou un lieu), étapes avec durée d'arrêt, points de
   passage, réordonner en glissant ≡, inverser, heure de départ.
-- **Options** : optimiser pour le temps, le coût ou la distance ; vitesse sur autoroute (80, 90,
-  100 %) ; éviter péages, autoroutes, ferries.
+- **Options** : optimiser pour le temps, le coût ou la distance ; limite de vitesse (aucune, 130,
+  110 ou 90 km/h) ; éviter péages, autoroutes, ferries.
 - **Itinéraire** : trois variantes calculées en parallèle (Plus rapide, Moins cher, Plus court ;
   doublons écartés), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
   partager (lien qui recrée le trajet), exporter en GPX.

@@ -12,10 +12,10 @@
   const body = document.body;
 
   /* --------------------------------- État --------------------------------- */
-  const OPTS0 = { optim: 'temps', vitesse: 100, eviterPeages: false, eviterAutoroutes: false, eviterFerries: false };
+  const OPTS0 = { optim: 'temps', limite: 0, eviterPeages: false, eviterAutoroutes: false, eviterFerries: false };
   const S = {
     points: ls.get('points', []),
-    options: Object.assign({}, OPTS0, ls.get('options', {})),
+    options: (({ vitesse, ...o }) => Object.assign({}, OPTS0, o))(ls.get('options', {})),
     depart: null,
     alts: [], sel: 0, importe: null,
     view: 'accueil', back: [], selPt: -1, search: null, calc: 0, fix: null, calcSig: '',
@@ -26,7 +26,7 @@
   const ROUTE_VIEWS = ['itineraire', 'feuille', 'apercu', 'detail'];
   // Ce qui change l'itinéraire lui-même (pas l'heure de départ, ni la durée des arrêts, ni le critère « optimiser »)
   const signature = () => JSON.stringify([S.points.map((p) => [p.maPos ? 'me' : p.lat, p.maPos ? 0 : p.lng, p.kind === 'end' || p.kind === 'start' ? p.kind : (p.kind === 'pass' ? 'p' : 's')]),
-    [S.options.vitesse, S.options.eviterPeages, S.options.eviterAutoroutes, S.options.eviterFerries]]);
+    [S.options.limite, S.options.eviterPeages, S.options.eviterAutoroutes, S.options.eviterFerries]]);
   const aJour = () => !!alt() && S.calcSig === signature();
 
   /* -------------------------------- Message ------------------------------- */
@@ -382,11 +382,11 @@
     const o = S.options;
     if (!optsAvant) optsAvant = JSON.stringify(o);
     $('opOptim').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === o.optim));
-    $('opVitesse').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === o.vitesse));
+    $('opLimite').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === (o.limite || 0)));
     $('opPeages').checked = !!o.eviterPeages; $('opAutoroutes').checked = !!o.eviterAutoroutes; $('opFerries').checked = !!o.eviterFerries;
   }
   $('opOptim').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.options.optim = b.dataset.v; sauverOptions(); rOptions(); };
-  $('opVitesse').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.options.vitesse = +b.dataset.v; sauverOptions(); rOptions(); };
+  $('opLimite').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.options.limite = +b.dataset.v; sauverOptions(); rOptions(); };
   [['opPeages', 'eviterPeages'], ['opAutoroutes', 'eviterAutoroutes'], ['opFerries', 'eviterFerries']].forEach(([id, k]) => { $(id).onchange = () => { S.options[k] = $(id).checked; sauverOptions(); }; });
   $('opDone').onclick = () => {
     optsAvant = '';
