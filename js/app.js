@@ -18,12 +18,16 @@
     options: Object.assign({}, OPTS0, ls.get('options', {})),
     depart: null,
     alts: [], sel: 0, importe: null,
-    view: 'accueil', back: [], selPt: -1, search: null, calc: 0, fix: null,
+    view: 'accueil', back: [], selPt: -1, search: null, calc: 0, fix: null, calcSig: '',
   };
   const alt = () => S.alts[S.sel] || null;
   const sauverPoints = () => ls.set('points', S.points.map(({ id, nom, detail, lat, lng, kind, arret, maPos }) => ({ id, nom, detail, lat, lng, kind, arret, maPos })));
   const sauverOptions = () => ls.set('options', S.options);
   const ROUTE_VIEWS = ['itineraire', 'feuille', 'apercu', 'detail'];
+  // Ce qui change l'itinéraire lui-même (pas l'heure de départ, ni la durée des arrêts, ni le critère « optimiser »)
+  const signature = () => JSON.stringify([S.points.map((p) => [p.maPos ? 'me' : p.lat, p.maPos ? 0 : p.lng, p.kind === 'end' || p.kind === 'start' ? p.kind : (p.kind === 'pass' ? 'p' : 's')]),
+    [S.options.vitesse, S.options.eviterPeages, S.options.eviterAutoroutes, S.options.eviterFerries]]);
+  const aJour = () => !!alt() && S.calcSig === signature();
 
   /* -------------------------------- Message ------------------------------- */
   let toastT = null;
@@ -286,6 +290,7 @@
     else if (c.mode === 'remplacer') { const old = S.points[c.idx]; S.points[c.idx] = p.maPos ? maPos() : Object.assign(lieu(p, old.kind), { arret: old.arret }); }
     normaliser(); sauverPoints();
     S.back.pop();
+    if (c.puis === 'calcul') { planifier(); return; }
     setView('editeur', 'high', { noHistory: true });
   }
   function ajouterFavori(p, nom) {
@@ -308,6 +313,8 @@
     $('ptList').innerHTML = S.points.map((p, i) => `<div class="pt${i === S.selPt ? ' sel' : ''}" data-i="${i}"><span class="sym ${p.kind}"></span>
       <button class="txt" data-sel="${i}"><b>${p.lat == null && !p.maPos ? '<span class="muted">Choisir une destination</span>' : esc(nomCourt(p))}</b><small>${esc(sousTitre(p, i))}</small></button>
       <button class="grip" aria-label="Déplacer ${esc(nomCourt(p))}">≡</button></div>`).join('');
+    $('edPlan').textContent = !alt() ? 'Planifier' : aJour() ? "Voir l'itinéraire" : "Recalculer l'itinéraire";
+    $('edNow').hidden = !S.depart;
     $('edDepartVal').textContent = S.depart ? new Date(S.depart).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'Maintenant';
     rPtEdit();
   }
@@ -356,17 +363,17 @@
   });
   $('edAdd').onclick = () => ouvrirRecherche({ mode: 'ajout' });
   $('edSwap').onclick = () => { S.points.reverse(); S.points.forEach((p) => { if (p.kind === 'start' || p.kind === 'end') p.kind = 'stop'; }); normaliser(); sauverPoints(); rEditeur(); };
-  $('edBack').onclick = () => (alt() ? setView('itineraire', null, { noHistory: true }) : retour());
+  // Retour : sans modification on retrouve l'itinéraire ; après modification, il est recalculé (jamais d'itinéraire périmé)
+  $('edBack').onclick = () => (!alt() ? retour() : aJour() ? setView('itineraire', null, { noHistory: true }) : planifier());
   $('edOpts').onclick = () => setView('options', 'high');
-  $('edPlan').onclick = () => planifier();
+  $('edPlan').onclick = () => (aJour() ? setView('itineraire', null, { noHistory: true }) : planifier());
   $('edDepart').onclick = () => {
     const inp = $('departInput');
     const d = new Date(S.depart || Date.now() + 10 * 60e3);
     inp.value = new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
-    if (S.depart && confirmerMaintenant()) return;
     try { inp.showPicker(); } catch (e) { inp.focus(); inp.click(); }
   };
-  function confirmerMaintenant() { if (global.confirm('Partir maintenant ? (Annuler pour choisir une autre heure)')) { S.depart = null; rEditeur(); if (alt()) rendre(); return true; } return false; }
+  $('edNow').onclick = () => { S.depart = null; rEditeur(); };
   $('departInput').addEventListener('change', () => { const v = $('departInput').value; S.depart = v ? new Date(v).getTime() : null; rEditeur(); });
 
   /* ------------------------------- Options -------------------------------- */
@@ -382,10 +389,9 @@
   $('opVitesse').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; S.options.vitesse = +b.dataset.v; sauverOptions(); rOptions(); };
   [['opPeages', 'eviterPeages'], ['opAutoroutes', 'eviterAutoroutes'], ['opFerries', 'eviterFerries']].forEach(([id, k]) => { $(id).onchange = () => { S.options[k] = $(id).checked; sauverOptions(); }; });
   $('opDone').onclick = () => {
-    const change = optsAvant && optsAvant !== JSON.stringify(S.options);
     optsAvant = '';
-    if (change && alt() && !S.importe) { S.back = S.back.filter((v) => v !== 'itineraire'); planifier(); return; }
-    if (alt() && !change) choisirParDefaut();
+    if (alt() && !S.importe && !aJour()) { S.back = S.back.filter((v) => !ROUTE_VIEWS.includes(v)); planifier(); return; }
+    if (alt()) choisirParDefaut();
     retour();
   };
 
@@ -401,15 +407,16 @@
       catch (e) { if (id !== S.calc) return; toast('Position introuvable : choisissez un point de départ.', 'error'); S.selPt = 0; setView('editeur', 'high'); return; }
     }
     if (id !== S.calc) return;
-    S.alts = []; S.sel = 0;
+    const vue = ROUTE_VIEWS.includes(S.view) && alt() && S.view !== 'itineraire' ? S.view : 'itineraire';
     $('itSave').classList.remove('on');
-    setView('itineraire', 'mid', { noHistory: S.view === 'itineraire' });
-    chargement(true);
+    if (vue === 'itineraire') { S.alts = []; S.sel = 0; setView('itineraire', 'mid', { noHistory: S.view === 'itineraire' }); chargement(true); }
+    else toast('Recalcul de l\'itinéraire…');
     try {
       await RT.chargerTarifs();
       const res = await RT.variantes(S.points, S.options);
       if (id !== S.calc) return;
       S.alts = etiqueter(res.map((r) => ({ id: r.id, path: r.path, a: TR.analyser(r.path, S.points) })));
+      S.calcSig = signature();
       choisirParDefaut();
       sauverPoints();
       ls.set('dernier', { titre: titre(), points: S.points.map(({ nom, detail, lat, lng, kind, arret, maPos: m }) => ({ nom, detail, lat, lng, kind, arret, maPos: m })) });
@@ -421,6 +428,7 @@
       return;
     }
     chargement(false);
+    if (vue !== 'itineraire') { sigPts = ''; rendre(); dessiner(); return; }
     setView('itineraire', 'mid', { noHistory: true });
     setTimeout(cadrer, 380);   // après le placement du tiroir (sa marge interrompt une animation de carte)
   }
@@ -483,7 +491,8 @@
   $('itFeuille').onclick = () => setView('feuille', 'high');
   $('itGo').onclick = () => setView('apercu', 'mid');
   $('itGpx').onclick = () => exporterGpx();
-  $('rhBack').onclick = () => { S.selPt = -1; setView('editeur', 'high'); };
+  $('rhBack').onclick = () => fermerItineraire();
+  function fermerItineraire() { S.calc++; S.alts = []; S.sel = 0; S.importe = null; S.calcSig = ''; setView('accueil', 'mid'); }
   $('rhText').onclick = () => { S.selPt = -1; setView('editeur', 'high'); };
   $('rhOpts').onclick = () => setView('options', 'high');
   $('itSave').onclick = () => enregistrer();
@@ -516,7 +525,7 @@
         <div class="run" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span class="l"><span>Tronçon : ${fmt.km(leg.km)} · ${fmt.duree(leg.sec)}</span></span><span class="r"><b class="${leg.cout ? 'pay' : ''}">${fmt.euros(leg.cout)}</b></span></div></div></div>`;
     });
     o += `<div class="card total" style="margin-top:14px"><div class="tt"><span>Péages du trajet</span><b>${fmt.euros(a.peage)}</b></div><div class="ln"><span>Durée totale (arrêts compris)</span>${fmt.duree(h.total)}</div><div class="ln"><span>Distance</span>${fmt.km(a.km)}</div></div>
-      <div class="row2"><button class="ghost grow" id="frGpx">Exporter GPX</button><button class="primary grow" id="frGo">Aperçu et départ</button></div>`;
+      <div class="row2"><button class="ghost grow" id="frGpx">Exporter GPX</button><button class="primary grow" id="frGo">Rouler</button></div>`;
     $('frBody').innerHTML = o;
     $('frGpx').onclick = () => exporterGpx();
     $('frGo').onclick = () => setView('apercu', 'mid');
@@ -561,7 +570,18 @@
   }
   $('apBack').onclick = () => setView('itineraire', null, { noHistory: true });
   $('apDetail').onclick = () => setView('detail', 'high');
-  $('apGo').onclick = () => toast('Le guidage arrive dans la prochaine étape du prototype.');
+  $('apGo').onclick = () => { const n = S.points.length - 2; $('goGoogleSub').textContent = n > 9 ? 'Avec les 9 premiers arrêts (limite de Google Maps)' : n ? 'Avec les étapes et points de passage' : 'Itinéraire jusqu\'à la destination'; ouvrirPanneau('panelGo'); };
+  const ll = (p) => p.lat.toFixed(6) + ',' + p.lng.toFixed(6);
+  $('goGoogle').onclick = () => {
+    const pts = S.points, a = pts[0], b = pts[pts.length - 1], via = pts.slice(1, -1).slice(0, 9);
+    let u = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + ll(b);
+    if (!a.maPos) u += '&origin=' + ll(a);
+    if (via.length) u += '&waypoints=' + encodeURIComponent(via.map(ll).join('|'));
+    if (S.options.eviterPeages) u += '&avoid=tolls';
+    fermerPanneaux(); global.open(u, '_blank');
+  };
+  $('goWaze').onclick = () => { const b = S.points[S.points.length - 1]; fermerPanneaux(); global.open('https://waze.com/ul?ll=' + ll(b) + '&navigate=yes', '_blank'); };
+  $('goGpx').onclick = () => { fermerPanneaux(); exporterGpx(); };
 
   /* ------------------------------ Détail ---------------------------------- */
   const communes = {};
@@ -693,7 +713,7 @@
     else if (a === 'stop' || a === 'pass') { const np = lieu(p, a); S.points.splice(meilleurRang(np), 0, np); normaliser(); sauverPoints(); planifier(); }
     else if (a === 'from') {
       if (S.points.length >= 2) { S.points[0] = lieu(p, 'start'); sauverPoints(); planifier(); }
-      else { S.points = [lieu(p, 'start'), { id: uid(), nom: '', kind: 'end', lat: null, lng: null }]; S.selPt = -1; ouvrirRecherche({ mode: 'remplacer', idx: 1 }); }
+      else { S.points = [lieu(p, 'start'), { id: uid(), nom: '', kind: 'end', lat: null, lng: null }]; S.selPt = -1; ouvrirRecherche({ mode: 'remplacer', idx: 1, puis: 'calcul' }); }
     }
     else if (a === 'fav') demander('Nom du favori', p.nom, (n) => { ajouterFavori(p, n); if (S.view === 'accueil') rAccueil(); });
     else if (a === 'copy') { const t = p.lat.toFixed(6) + ', ' + p.lng.toFixed(6); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('Coordonnées copiées.')).catch(() => toast(t)); }
@@ -757,7 +777,7 @@
 
   /* --------------------------- Panneaux et menu --------------------------- */
   function ouvrirPanneau(id) { fermerPanneaux(); $(id).hidden = false; $('scrim').hidden = false; }
-  function fermerPanneaux() { ['panelFond', 'panelMenu'].forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
+  function fermerPanneaux() { ['panelFond', 'panelMenu', 'panelGo'].forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
   $('scrim').onclick = fermerPanneaux;
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = fermerPanneaux; });
   $('btnMenu').onclick = () => ouvrirPanneau('panelMenu');
@@ -856,6 +876,7 @@
       S.importe = { nom: r.nom };
       $('itSave').classList.remove('on');
       S.alts = [{ id: 'import', path, a: TR.analyser(path, S.points), tags: ['import'] }]; S.sel = 0;
+      S.calcSig = signature();
       setView('itineraire', 'mid');
       setTimeout(cadrer, 380);
       toast('Trace importée : ' + r.nom);
