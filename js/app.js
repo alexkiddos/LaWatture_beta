@@ -768,10 +768,15 @@
   function rFond() {
     const f = map.getFond();
     document.querySelectorAll('.fond').forEach((b) => b.classList.toggle('on', b.dataset.fond === f));
+    $('pfPerso').checked = map.getPerso();
+    $('pfPerso').disabled = f === 'osm';
+    $('pfPersoRow').style.opacity = f === 'osm' ? '.5' : '';
+    $('pfPersoSub').textContent = f === 'osm' ? 'S\'applique au fond LaWatture' : (map.getPerso() ? 'Mes retouches des fonds clair et foncé' : 'Styles OpenFreeMap d\'origine (Positron / Dark)');
     $('pfPeages').checked = ls.get('peagesCouleur', true); $('pfAlts').checked = ls.get('altsVisibles', true);
     $('pfOpa').value = ls.get('opacite', 100); $('pfOpaVal').textContent = $('pfOpa').value + ' %';
   }
   document.querySelectorAll('.fond').forEach((b) => { b.onclick = () => { map.setFond(b.dataset.fond); rFond(); }; });
+  $('pfPerso').onchange = () => { map.setPerso($('pfPerso').checked); rFond(); };
   $('pfPeages').onchange = () => { ls.set('peagesCouleur', $('pfPeages').checked); dessiner(); };
   $('pfAlts').onchange = () => { ls.set('altsVisibles', $('pfAlts').checked); dessiner(); };
   $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };

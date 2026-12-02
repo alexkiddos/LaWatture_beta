@@ -20,9 +20,14 @@
   'use strict';
 
   const LZ = 1; // zoom « Leaflet » = zoom MapLibre + 1
-  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json', osm: 'https://tiles.openfreemap.org/styles/liberty' };
+  const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json', osm: 'https://tiles.openfreemap.org/styles/liberty',
+    // Styles OpenFreeMap d'origine, utilisés quand la personnalisation LaWatture est désactivée
+    'base-jour': 'https://tiles.openfreemap.org/styles/positron', 'base-nuit': 'https://tiles.openfreemap.org/styles/dark' };
   const FOND_KEY = 'lw2_fond';   // v2 : clé propre   // 'lawatture' (défaut) | 'osm'
   function getFond() { try { return localStorage.getItem(FOND_KEY) === 'osm' ? 'osm' : 'lawatture'; } catch (e) { return 'lawatture'; } }
+  // Personnalisation des fonds clair et foncé (styles du dépôt) : activée par défaut
+  const PERSO_KEY = 'lw2_fond_perso';
+  function getPerso() { try { return localStorage.getItem(PERSO_KEY) !== '0'; } catch (e) { return true; } }
 
   /* Types de points d'intérêt (schéma OpenMapTiles : class / subclass) en français */
   const POI_FR = {
@@ -196,7 +201,8 @@
     return JSON.parse(JSON.stringify(await styleCache[mode]));
   }
   // Fond OpenStreetMap choisi : Liberty (pas de version sombre) ; sinon LaWatture jour / nuit selon le thème
-  const themeMode = () => (getFond() === 'osm' ? 'osm' : (darkMQ.matches ? 'nuit' : 'jour'));
+  // Personnalisation désactivée : Positron (clair) / Dark (foncé) d'OpenFreeMap, sans retouche
+  const themeMode = () => (getFond() === 'osm' ? 'osm' : (getPerso() ? '' : 'base-') + (darkMQ.matches ? 'nuit' : 'jour'));
 
   /* -------------------------------- Carte -------------------------------- */
   class LWMap {
@@ -205,7 +211,7 @@
       this._handlers = {};
       this._popup = null;
       this.mode = themeMode();
-      const bg = this.mode === 'nuit' ? '#0e0e11' : '#f2f2ee';
+      const bg = /nuit$/.test(this.mode) ? '#0e0e11' : '#f2f2ee';
       this.gl = new global.maplibregl.Map({
         container,
         style: { version: 8, sources: {}, layers: [{ id: 'lw-bg', type: 'background', paint: { 'background-color': bg } }] },
@@ -246,6 +252,13 @@
 
     /* --- fond : 'lawatture' (jour / nuit automatique) ou 'osm' (points d'intérêt) --- */
     getFond() { return getFond(); }
+    getPerso() { return getPerso(); }
+    setPerso(on) {
+      try { localStorage.setItem(PERSO_KEY, on ? '1' : '0'); } catch (e) {}
+      this.setTheme(themeMode());
+      this._emit('fondchange', { fond: getFond(), perso: getPerso() });
+      return this;
+    }
     setFond(f) {
       try { localStorage.setItem(FOND_KEY, f === 'osm' ? 'osm' : 'lawatture'); } catch (e) {}
       this.closePopup();
