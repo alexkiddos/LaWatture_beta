@@ -26,7 +26,7 @@
   /* --- Commune au point donné : API officielle geo.api.gouv.fr, résultat mis en cache
      (≈ 100 m de précision, 60 lieux) dans localStorage pour fonctionner ensuite hors-ligne.
      Même clé pour les deux pages : une commune trouvée par l'une sert à l'autre. --- */
-  const PLACES_KEY = 'lwb_roadbook_places';
+  const PLACES_KEY = 'lw2_places';
   const PLACES_MAX = 60;
   const placeKey = (lat, lon) => (+lat).toFixed(3) + ',' + (+lon).toFixed(3);
 

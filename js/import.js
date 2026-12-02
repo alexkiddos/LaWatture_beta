@@ -12,7 +12,7 @@
   function synthetique(coords) {
     const n = coords.length;
     let d = 0;
-    for (let i = 1; i < n; i++) d += global.LWB.energie.hav([coords[i - 1][1], coords[i - 1][0]], [coords[i][1], coords[i][0]]);
+    for (let i = 1; i < n; i++) d += global.LW2.hav([coords[i - 1][1], coords[i - 1][0]], [coords[i][1], coords[i][0]]);
     const time = d / V_MOY * 3600e3;
     let asc = 0;
     for (let i = 1; i < n; i++) if (coords[i][2] != null && coords[i - 1][2] != null && coords[i][2] > coords[i - 1][2]) asc += coords[i][2] - coords[i - 1][2];
@@ -71,5 +71,5 @@
     throw new Error('Format non reconnu (GPX, GeoJSON ou JSON GeoRouter attendu).');
   }
 
-  global.LWB.importer = { lire };
+  global.LW2.importer = { lire };
 })(window);

@@ -21,7 +21,7 @@
 
   const LZ = 1; // zoom « Leaflet » = zoom MapLibre + 1
   const STYLES = { jour: 'styles/lawatture-jour.json', nuit: 'styles/lawatture-nuit.json', osm: 'https://tiles.openfreemap.org/styles/liberty' };
-  const FOND_KEY = 'lwb_fond';   // beta : clé propre, isolée de l'app actuelle   // 'lawatture' (défaut) | 'osm'
+  const FOND_KEY = 'lw2_fond';   // v2 : clé propre   // 'lawatture' (défaut) | 'osm'
   function getFond() { try { return localStorage.getItem(FOND_KEY) === 'osm' ? 'osm' : 'lawatture'; } catch (e) { return 'lawatture'; } }
 
   /* Types de points d'intérêt (schéma OpenMapTiles : class / subclass) en français */
