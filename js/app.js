@@ -454,10 +454,12 @@
     fast.tags.push('rapide');
     if (cheap !== fast && cheap.a.peage < fast.a.peage - 0.5) cheap.tags.push('eco');
     if (short.a.km < fast.a.km - 1) short.tags.push('court');
-    u.forEach((x) => { if (!x.tags.length) x.tags.push('autre'); });
-    return [fast, ...u.filter((x) => x !== fast)];
+    u.forEach((x) => { if (!x.tags.length) x.tags.push(x.id === 'autre' ? 'autre' : 'alt'); });
+    // Ordre : plus rapide, moins cher, plus court, autres routes, simples variantes ; 4 au plus
+    const rang = (x) => ['rapide', 'eco', 'court', 'autre', 'alt'].indexOf(x.tags[0]);
+    return [fast, ...u.filter((x) => x !== fast).sort((p, q) => rang(p) - rang(q) || p.a.sec - q.a.sec)].slice(0, 4);
   }
-  const TAG = { rapide: 'Plus rapide', eco: 'Moins cher', court: 'Plus court', autre: 'Alternative', import: 'Trace importée' };
+  const TAG = { rapide: 'Plus rapide', eco: 'Moins cher', court: 'Plus court', autre: 'Autre route', alt: 'Alternative', import: 'Trace importée' };
   function choisirParDefaut() {
     const want = { temps: 'rapide', cout: 'eco', distance: 'court' }[S.options.optim];
     const k = S.alts.findIndex((x) => x.tags.includes(want));

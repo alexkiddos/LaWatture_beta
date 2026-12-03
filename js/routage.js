@@ -54,19 +54,34 @@
     try { data = await r.json(); } catch (e) {}
     return { ok: r.ok, data };
   }
-  async function calculer(points, o = {}, variante = 'rapide') {
+  async function chemins(points, o = {}, variante = 'rapide') {
     const p = charge(points, o, variante);
+    if (variante === 'autres') {
+      // Itinéraires par d'autres couloirs (comme GraphHopper Maps) : jusqu'à 60 % plus longs en temps,
+      // au plus 75 % de route commune avec le principal ; seulement sans étape intermédiaire
+      Object.assign(p, { algorithm: 'alternative_route', 'alternative_route.max_paths': 4,
+        'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 });
+    }
     let { ok, data } = await post(p);
+    if (!ok && variante === 'autres' && !p['ch.disable']) { p['ch.disable'] = true; ({ ok, data } = await post(p)); }
     if (!ok && /detail/i.test((data && data.message) || '')) { p.details = ['street_ref', 'toll']; ({ ok, data } = await post(p)); }
     if (!ok || !data.paths || !data.paths.length) throw new Error((data && data.message) || "Impossible de calculer l'itinéraire.");
-    return data.paths[0];
+    return data.paths;
   }
-  // Les trois variantes en parallèle ; celles qui échouent sont ignorées (au moins une doit réussir)
+  const calculer = async (points, o, variante) => (await chemins(points, o, variante))[0];
+  // Variantes en parallèle ; celles qui échouent sont ignorées (au moins une doit réussir).
+  // « autres » (sans étape) renvoie plusieurs tracés : le premier est le principal, les suivants passent ailleurs.
   async function variantes(points, o = {}) {
     const ids = o.eviterPeages ? ['rapide', 'court'] : ['rapide', 'eco', 'court'];
-    const res = await Promise.allSettled(ids.map((v) => calculer(points, o, v)));
-    const ok = res.map((r, i) => (r.status === 'fulfilled' ? { id: ids[i], path: r.value } : null)).filter(Boolean);
-    if (!ok.length) throw res[0].reason || new Error("Impossible de calculer l'itinéraire.");
+    if (points.length === 2) ids.push('autres');
+    const res = await Promise.allSettled(ids.map((v) => chemins(points, o, v)));
+    const ok = [];
+    res.forEach((r, i) => {
+      if (r.status !== 'fulfilled') return;
+      if (ids[i] === 'autres') r.value.slice(1).forEach((path) => ok.push({ id: 'autre', path }));
+      else ok.push({ id: ids[i], path: r.value[0] });
+    });
+    if (!ok.length) throw (res.find((r) => r.status === 'rejected') || {}).reason || new Error("Impossible de calculer l'itinéraire.");
     return ok;
   }
 

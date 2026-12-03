@@ -19,8 +19,9 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   passage, réordonner en glissant ≡, inverser, heure de départ.
 - **Options** : optimiser pour le temps, le coût ou la distance ; limite de vitesse (aucune, 130,
   110 ou 90 km/h) ; éviter péages, autoroutes, ferries.
-- **Itinéraire** : trois variantes calculées en parallèle (Plus rapide, Moins cher, Plus court ;
-  doublons écartés), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
+- **Itinéraire** : variantes calculées en parallèle (Plus rapide, Moins cher, Plus court, et sans
+  étape intermédiaire « Autre route » par d'autres couloirs, comme GraphHopper Maps ; doublons
+  écartés, 4 au plus), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
   partager (lien qui recrée le trajet), exporter en GPX.
 - **Feuille de route** : heure à chaque point, type de route, chaque tronçon découpé en parties
   gratuites et payantes avec km, durée et coût ; actions sur les étapes.
