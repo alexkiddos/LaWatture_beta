@@ -34,7 +34,7 @@
 <div class="mcol" id="mapCol">
   <button class="mbtn" id="btnFond" aria-label="Fond de carte"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 16 10 5 10-5"/></svg></button>
   <button class="mbtn" id="btnPos" aria-label="Ma position"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-  <button class="mbtn" id="btnCadrer" aria-label="Voir tout le trajet" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+  <button class="mbtn" id="btnCadrer" aria-label="Voir tout le trajet" hidden><svg viewBox="0 0 24 24"><path d="M13 15h4"/><path d="M10 15a5 5 0 1 0 10 0a5 5 0 1 0 -10 0"/><path d="M22 22l-3 -3"/><path d="M6 18h-1a2 2 0 0 1 -2 -2v-1"/><path d="M3 11v-1"/><path d="M3 6v-1a2 2 0 0 1 2 -2h1"/><path d="M10 3h1"/><path d="M15 3h1a2 2 0 0 1 2 2v1"/></svg></button>
 </div>
 <div class="pop" id="pop" hidden></div>
 
@@ -73,7 +73,7 @@
       <div class="act-row">
         <button class="sq" id="itSave" aria-label="Enregistrer le trajet"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></button>
         <button class="sq" id="itShare" aria-label="Partager le trajet"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
-        <button class="primary grow" id="itGo"><svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>Rouler</button>
+        <button class="primary grow" id="itGo"><svg viewBox="0 0 24 24"><path d="M3 19a2 2 0 1 0 4 0a2 2 0 0 0 -4 0"/><path d="M19 7a2 2 0 1 0 0 -4a2 2 0 0 0 0 4"/><path d="M11 19h5.5a3.5 3.5 0 0 0 0 -7h-8a3.5 3.5 0 0 1 0 -7h4.5"/></svg>Rouler</button>
       </div>
     </div>
     <!-- Feuille de route -->
@@ -115,7 +115,7 @@
         <button class="sq" id="edSwap" aria-label="Inverser le trajet"><svg viewBox="0 0 24 24"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg></button>
       </div>
       <div class="card" id="ptEdit" hidden></div>
-      <button class="card row-btn" id="edDepart"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="grow">Départ</span><span class="muted" id="edDepartVal">Maintenant</span><span class="muted">›</span></button>
+      <button class="card row-btn" id="edDepart"><svg viewBox="0 0 24 24"><path d="M12 7v5l2 2"/><path d="M17 22l5 -3l-5 -3l0 6"/><path d="M13.017 20.943a9 9 0 1 1 7.831 -7.292"/></svg><span class="grow">Départ</span><span class="muted" id="edDepartVal">Maintenant</span><span class="muted">›</span></button>
       <button class="link" id="edNow" hidden>Partir maintenant</button>
       <div class="sticky-go"><button class="primary wide" id="edPlan">Planifier</button></div>
     </div>
@@ -169,7 +169,7 @@
   <p class="muted small">Le guidage dans LaWatture arrive dans la prochaine version. En attendant, ouvrez ce trajet dans une autre application :</p>
   <div class="list">
     <button class="item" id="goGoogle"><svg viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg><span><b>Google Maps</b><small id="goGoogleSub">Avec les étapes et points de passage</small></span></button>
-    <button class="item" id="goWaze"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 10h.01M15 10h.01M9 15c1.5 1 4.5 1 6 0"/></svg><span><b>Waze</b><small>Destination seulement (Waze n'accepte pas les étapes)</small></span></button>
+    <button class="item" id="goWaze"><svg viewBox="0 0 24 24"><path d="M6.66 17.52a7 7 0 0 1 -3.66 -4.52c2 0 3 -1 3 -2.51c0 -3.92 2.25 -7.49 7.38 -7.49c4.62 0 7.62 3.51 7.62 8a8.08 8.08 0 0 1 -3.39 6.62"/><path d="M10 18.69a17.29 17.29 0 0 0 3.33 .3h.54"/><path d="M14 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M6 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"/><path d="M16 9h.01"/><path d="M11 9h.01"/></svg><span><b>Waze</b><small>Destination seulement (Waze n'accepte pas les étapes)</small></span></button>
     <button class="item" id="goGpx"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span><b>Fichier GPX</b><small>Pour un GPS ou une autre app de navigation</small></span></button>
   </div>
   <p class="muted small">L'autre application peut recalculer un itinéraire différent, avec d'autres péages.</p>

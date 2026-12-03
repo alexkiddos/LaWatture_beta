@@ -130,7 +130,8 @@ body.has-head #btnMenu { display: none; }
 .item { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border: none; border-bottom: 1px solid var(--line); background: none; text-align: left; width: 100%; text-decoration: none; color: inherit; }
 .item:last-child { border-bottom: none; }
 .item > span { flex: 1; min-width: 0; } .item b { display: block; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.item svg { color: var(--muted); width: 18px; height: 18px; } .item .x { border: none; background: none; color: var(--muted); padding: 6px; }
+.item svg { color: var(--muted); width: 18px; height: 18px; }
+.item svg.c-green { color: var(--accent); } .item svg.c-blue { color: var(--blue); } .item svg.c-amber { color: var(--amber); } .item .x { border: none; background: none; color: var(--muted); padding: 6px; }
 .empty { color: var(--muted); font-size: 13px; padding: 6px 2px; }
 .card { background: var(--card); border-radius: 14px; padding: 12px; margin-top: 12px; }
 .row-btn { display: flex; align-items: center; gap: 10px; width: 100%; border: none; text-align: left; font-size: 14px; }
@@ -185,6 +186,8 @@ body.has-head #btnMenu { display: none; }
 .stat { background: var(--card); border-radius: 12px; padding: 9px 8px; min-width: 0; }
 .stat small { display: block; font-size: 11px; color: var(--muted); } .stat b { display: block; font-size: 15px; margin-top: 2px; white-space: nowrap; }
 .stat b.pay { color: var(--pay); }
+svg.euro { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; color: var(--pay); }
+.total .tt svg.euro { width: 16px; height: 16px; vertical-align: -3px; }
 .wide { margin-top: 12px; }
 
 /* Feuille de route et détail */
