@@ -235,5 +235,10 @@ body.has-head #btnMenu { display: none; }
   background: var(--ink); color: var(--sheet); font-size: 14px; padding: 10px 16px; border-radius: 12px; max-width: calc(100vw - 32px); transition: opacity .2s, transform .2s; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.error { background: var(--danger); color: #fff; }
+.toast.action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+.toast-btn { border: none; background: none; color: var(--accent); font-weight: 700; font-size: 14px; padding: 4px 0; }
+@media (prefers-color-scheme: light) { .toast-btn { color: #4ADE80; } }
+.mk.start, .mk.end, .mk.stop, .mk.pass { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body.deplace .maplibregl-canvas-container { cursor: grabbing; }
 .skel { height: 14px; border-radius: 7px; background: var(--card-2); margin: 10px 0; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .5; } }

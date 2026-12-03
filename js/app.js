@@ -652,10 +652,9 @@
           if (p.lat == null) return;
           const html = p.kind === 'stop' ? PIN(String(++n)) : MK_HTML[p.kind];
           const drag = ['itineraire', 'feuille', 'editeur'].includes(S.view);
-          const m = LW.marker([p.lat, p.lng], { html, className: 'mk ' + p.kind, anchor: p.kind === 'pass' ? 'center' : 'bottom', draggable: drag, zIndex: 5 }).addTo(map);
-          m.on('dragstart', () => m.getElement().classList.add('lift'));
-          m.on('dragend', () => { m.getElement().classList.remove('lift'); deplacerPoint(i, m.getLatLng()); });
-          m.on('click', () => { if (S.view !== 'editeur') { S.selPt = i; setView('editeur', 'high'); } });
+          const m = LW.marker([p.lat, p.lng], { html, className: 'mk ' + p.kind, anchor: p.kind === 'pass' ? 'center' : 'bottom', zIndex: 5 }).addTo(map);
+          if (drag) deplacable(m, i);
+          m.on('click', () => { if (m._tenu) return; if (S.view !== 'editeur') { S.selPt = i; setView('editeur', 'high'); } else { S.selPt = i; rEditeur(); } });
           ptMarkers.push(m);
         });
       }
@@ -670,6 +669,63 @@
       });
     }
   }
+  /* Déplacer un point : il faut d'abord MAINTENIR le marqueur (0,5 s, vibration), puis glisser.
+     Un glissement direct déplace la carte, jamais le point ; on peut annuler juste après. */
+  const MAINTIEN = 500;
+  function deplacable(m, i) {
+    const el = m.getElement(), cv = map.getContainer();
+    let t = null, p0 = null, arme = false, depart = null;
+    const fin = (valider) => {
+      clearTimeout(t); t = null;
+      if (!arme) return;
+      arme = false;
+      el.classList.remove('lift'); body.classList.remove('deplace');
+      map.gl.dragPan.enable();
+      const ll = m.getLatLng();
+      setTimeout(() => { m._tenu = false; }, 60);
+      if (!valider || (Math.abs(ll.lat - depart.lat) < 1e-6 && Math.abs(ll.lng - depart.lng) < 1e-6)) { m.setLatLng(depart); return; }
+      const ancien = { ...S.points[i] };
+      deplacerPoint(i, ll);
+      annulable('Point déplacé.', () => { S.points[i] = ancien; sigPts = ''; sauverPoints(); if (S.view === 'editeur') { rEditeur(); dessiner(); } else planifier(); });
+    };
+    // Les mouvements sont suivis sur la fenêtre : le doigt peut quitter le marqueur sans fausser le geste
+    const mv = (e) => {
+      if (!arme) { if (t && p0 && Math.hypot(e.clientX - p0.x, e.clientY - p0.y) > 8) annulerAttente(); return; }
+      e.preventDefault();
+      const r = cv.getBoundingClientRect(), ll = map.gl.unproject([e.clientX - r.left, e.clientY - r.top]);
+      m.setLatLng({ lat: ll.lat, lng: ll.lng });
+    };
+    const up = () => { detacher(); fin(true); };
+    const cancel = () => { detacher(); fin(false); };
+    const detacher = () => { global.removeEventListener('pointermove', mv); global.removeEventListener('pointerup', up); global.removeEventListener('pointercancel', cancel); };
+    const annulerAttente = () => { clearTimeout(t); t = null; if (!arme) detacher(); };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 0) return;
+      p0 = { x: e.clientX, y: e.clientY };
+      depart = m.getLatLng();
+      clearTimeout(t);
+      global.addEventListener('pointermove', mv, { passive: false }); global.addEventListener('pointerup', up); global.addEventListener('pointercancel', cancel);
+      t = setTimeout(() => {
+        t = null; arme = true; m._tenu = true;
+        map.gl.dragPan.disable(); map.gl.stop();
+        el.classList.add('lift'); body.classList.add('deplace');
+        if (navigator.vibrate) navigator.vibrate(20);
+        toast('Glissez pour déplacer le point, relâchez pour valider.');
+      }, MAINTIEN);
+    });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  // Message avec bouton « Annuler » (6 s)
+  let annulerFn = null;
+  function annulable(msg, fn) {
+    const tt = $('toast');
+    tt.innerHTML = esc(msg) + ' <button class="toast-btn" id="toastUndo">Annuler</button>';
+    tt.className = 'toast show action';
+    annulerFn = fn;
+    $('toastUndo').onclick = () => { const f = annulerFn; annulerFn = null; tt.className = 'toast'; if (f) f(); };
+    clearTimeout(toastT); toastT = setTimeout(() => { tt.className = 'toast'; annulerFn = null; }, 6000);
+  }
+
   function cadrer() {
     const x = alt(); if (!x) return;
     const b = LW.latLngBounds(x.a.ll.filter((_, i) => i % 5 === 0).concat([x.a.ll[x.a.ll.length - 1]]));
@@ -732,7 +788,7 @@
     let t = null, p0 = null;
     const stop = () => { clearTimeout(t); t = null; };
     cv.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) { stop(); return; }
+      if (e.touches.length !== 1 || e.target.closest('.mk')) { stop(); return; }   // pas de menu du lieu sur un marqueur
       const r = cv.getBoundingClientRect(), x = e.touches[0].clientX, y = e.touches[0].clientY;
       p0 = { x, y };
       stop();
