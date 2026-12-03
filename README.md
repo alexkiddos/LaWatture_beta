@@ -13,7 +13,7 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   récents, « Reprendre le dernier trajet », import d'un tracé (GPX, GeoJSON, GeoRouter).
 - **Gestes sur la carte** : appui long (ou clic droit) → Y aller, ajouter une étape ou un point de
   passage, partir d'ici, favori, copier les coordonnées ; glisser un marqueur pour déplacer un
-  point ; toucher un tracé gris pour comparer et choisir ; toucher le tracé actif pour ajouter
+  point ; toucher un tracé bleu pâle pour comparer et choisir ; toucher le tracé actif pour ajouter
   un arrêt à cet endroit.
 - **Éditeur de trajet** : départ (ma position ou un lieu), étapes avec durée d'arrêt, points de
   passage, réordonner en glissant ≡, inverser, heure de départ.

@@ -57,16 +57,19 @@
 
   const opa = () => ls.get('opacite', 100) / 100;
   const COL = () => getComputedStyle(document.documentElement);
+  // Rendu calé sur GraphHopper Maps : trace bleue bordée, alternatives bleu pâle bordées
+  const GH = { route: '#5A89D1', bord: '#4A7CC7', alt: '#B4C5DF', altBord: '#8AA1C3' };
   const altLayer = LW.geojson({ id: 'alts', before: 'top', z: 380, layers: [
-    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8B97A8', 'line-width': 18, 'line-opacity': 0 } },
-    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#8B97A8', 'line-width': 6, 'line-opacity': 0.7, 'line-dasharray': [1, 1.6] } }] });
-  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: '#22C55E', weight: 7, opacity: opa() });
+    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 18, 'line-opacity': 0 } },
+    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 8, 'line-opacity': 0.9 } },
+    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.alt, 'line-width': 5, 'line-opacity': 0.9 } }] });
+  const routeCase = LW.polyline([], { id: 'route-bord', before: 'top', z: 398, color: GH.bord, weight: 10, opacity: opa() });
+  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: GH.route, weight: 7, opacity: opa() });
   const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: '#F59E0B', weight: 7, opacity: opa() });
   const routeHit = LW.polyline([], { id: 'route-hit', before: 'top', z: 430, color: '#000', weight: 22, opacity: 0 });
-  map.addLayer(altLayer); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
+  map.addLayer(altLayer); map.addLayer(routeCase); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
   function couleurs() {
     const c = COL();
-    routeLine.setStyle({ color: c.getPropertyValue('--route').trim() || '#22C55E' });
     tollLine.setStyle({ color: c.getPropertyValue('--pay').trim() || '#F59E0B' });
   }
   couleurs();
@@ -483,7 +486,7 @@
     const nStop = S.points.filter((p) => p.kind === 'stop').length, nPass = S.points.filter((p) => p.kind === 'pass').length;
     $('itStats').innerHTML = stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage, true), a.peage > 0) + stat('Arrivée', fmt.heure(h.arrivee)) + stat('Étapes', String(nStop + nPass));
     $('itFeuilleSub').textContent = [nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : '', nPass ? nPass + ' passage' + (nPass > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'Heures, routes, péages';
-    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé gris sur la carte pour comparer.' : '');
+    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu pâle sur la carte pour comparer.' : '');
   }
   const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
   $('itAlts').onclick = (e) => { const b = e.target.closest('[data-alt]'); if (b) selectionner(+b.dataset.alt); };
@@ -622,19 +625,21 @@
   $('dtBack').onclick = () => setView('apercu', 'mid', { noHistory: true });
 
   /* ------------------------------ Dessin ---------------------------------- */
-  const MK_HTML = { start: '<div class="dot"></div>', end: '<div class="dot"></div>', pass: '<div class="dot"></div>' };
+  const PIN = (txt) => `<svg class="epingle" viewBox="0 0 30 42" aria-hidden="true"><path d="M15 41C15 41 2 24.5 2 15a13 13 0 0 1 26 0c0 9.5-13 26-13 26Z"/>${txt ? `<text x="15" y="19.5" text-anchor="middle">${txt}</text>` : '<circle cx="15" cy="15" r="5"/>'}</svg>`;
+  const MK_HTML = { start: PIN(''), end: PIN(''), pass: '<div class="dot"></div>' };
   let sigPts = '';
   function dessiner() {
     const x = alt(), routeView = ROUTE_VIEWS.includes(S.view) || S.view === 'editeur' || S.view === 'options';
     const show = x && routeView;
     routeLine.setLatLngs(show ? x.a.ll : []);
+    routeCase.setLatLngs(show ? x.a.ll : []);
     routeHit.setLatLngs(show && ['itineraire', 'feuille'].includes(S.view) ? x.a.ll : []);
-    const peages = show && (['apercu', 'detail'].includes(S.view) || ls.get('peagesCouleur', true));
+    const peages = show && (['apercu', 'detail'].includes(S.view) || ls.get('peagesCouleur', false));
     tollLine.setLatLngs(peages ? x.a.runs.filter((r) => r.payant).map((r) => x.a.ll.slice(r.s, r.e + 1)) : []);
     const alts = show && ls.get('altsVisibles', true) && ['itineraire', 'feuille'].includes(S.view);
     altLayer.setData(FC(alts ? S.alts.map((y, i) => (i === S.sel ? null : { type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: y.a.ll.map(([la, ln]) => [ln, la]) } })).filter(Boolean) : []));
     // Points du trajet
-    const sig = JSON.stringify(S.points.map((p) => [p.lat, p.lng, p.kind])) + S.view;
+    const sig = JSON.stringify(S.points.map((p) => [p.lat, p.lng, p.kind])) + S.view + (x ? ':' + x.a.km : '');
     if (sig !== sigPts) {
       sigPts = sig;
       ptMarkers.forEach((m) => m.remove()); ptMarkers = [];
@@ -643,10 +648,9 @@
         let n = 0;
         S.points.forEach((p, i) => {
           if (p.lat == null) return;
-          if (p.maPos && p.kind === 'start' && S.fix && Math.abs(S.fix.lat - p.lat) < 1e-5) return;
-          const html = p.kind === 'stop' ? `<div class="dot">${++n}</div>` : MK_HTML[p.kind];
+          const html = p.kind === 'stop' ? PIN(String(++n)) : MK_HTML[p.kind];
           const drag = ['itineraire', 'feuille', 'editeur'].includes(S.view);
-          const m = LW.marker([p.lat, p.lng], { html, className: 'mk ' + p.kind, anchor: 'center', draggable: drag, zIndex: 5 }).addTo(map);
+          const m = LW.marker([p.lat, p.lng], { html, className: 'mk ' + p.kind, anchor: p.kind === 'pass' ? 'center' : 'bottom', draggable: drag, zIndex: 5 }).addTo(map);
           m.on('dragstart', () => m.getElement().classList.add('lift'));
           m.on('dragend', () => { m.getElement().classList.remove('lift'); deplacerPoint(i, m.getLatLng()); });
           m.on('click', () => { if (S.view !== 'editeur') { S.selPt = i; setView('editeur', 'high'); } });
@@ -668,7 +672,7 @@
     const x = alt(); if (!x) return;
     const b = LW.latLngBounds(x.a.ll.filter((_, i) => i % 5 === 0).concat([x.a.ll[x.a.ll.length - 1]]));
     S.points.forEach((p) => { if (p.lat != null) b.extend([p.lat, p.lng]); });
-    map.fitBounds(b, { paddingTopLeft: [30, body.classList.contains('has-head') ? 92 : 40], paddingBottomRight: [64, 30] });
+    map.fitBounds(b, { paddingTopLeft: [30, (body.classList.contains('has-head') ? 92 : 40) + 40], paddingBottomRight: [64, 24] });   // +40 : hauteur des épingles
   }
   async function deplacerPoint(i, ll) {
     const p = S.points[i]; if (!p) return;
@@ -792,14 +796,14 @@
     $('pfPerso').disabled = f === 'osm';
     $('pfPersoRow').style.opacity = f === 'osm' ? '.5' : '';
     $('pfPersoSub').textContent = f === 'osm' ? 'S\'applique au fond LaWatture' : (map.getPerso() ? 'Mes retouches des fonds clair et foncé' : 'Styles OpenFreeMap d\'origine (Positron / Dark)');
-    $('pfPeages').checked = ls.get('peagesCouleur', true); $('pfAlts').checked = ls.get('altsVisibles', true);
+    $('pfPeages').checked = ls.get('peagesCouleur', false); $('pfAlts').checked = ls.get('altsVisibles', true);
     $('pfOpa').value = ls.get('opacite', 100); $('pfOpaVal').textContent = $('pfOpa').value + ' %';
   }
   document.querySelectorAll('.fond').forEach((b) => { b.onclick = () => { map.setFond(b.dataset.fond); rFond(); }; });
   $('pfPerso').onchange = () => { map.setPerso($('pfPerso').checked); rFond(); };
   $('pfPeages').onchange = () => { ls.set('peagesCouleur', $('pfPeages').checked); dessiner(); };
   $('pfAlts').onchange = () => { ls.set('altsVisibles', $('pfAlts').checked); dessiner(); };
-  $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };
+  $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); routeCase.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };
   map.on('fondchange', () => setTimeout(couleurs, 50));
 
   /* --------------------------- Dialogue de saisie -------------------------- */
