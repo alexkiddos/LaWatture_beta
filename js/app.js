@@ -58,19 +58,21 @@
   const opa = () => ls.get('opacite', 100) / 100;
   const COL = () => getComputedStyle(document.documentElement);
   // Rendu calé sur GraphHopper Maps : trace bleue bordée, alternatives bleu pâle bordées
-  const GH = { route: '#5A89D1', bord: '#4A7CC7', alt: '#B4C5DF', altBord: '#8AA1C3' };
+  const GH = { route: '#5A89D1', bord: '#4A7CC7', alt: '#B4C5DF', altBord: '#8AA1C3',
+    // Mode « péages » (comme GraphHopper Maps) : gratuit vert, payant rouge, liseré bleu et halo blanc
+    gratuit: '#4CAF50', payant: '#E53935', bordPeage: '#6F93BE', halo: '#FFFFFF' };
   const altLayer = LW.geojson({ id: 'alts', before: 'top', z: 380, layers: [
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 18, 'line-opacity': 0 } },
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 8, 'line-opacity': 0.9 } },
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.alt, 'line-width': 5, 'line-opacity': 0.9 } }] });
+  const routeHalo = LW.polyline([], { id: 'route-halo', before: 'top', z: 396, color: GH.halo, weight: 12, opacity: opa() });
   const routeCase = LW.polyline([], { id: 'route-bord', before: 'top', z: 398, color: GH.bord, weight: 10, opacity: opa() });
   const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: GH.route, weight: 7, opacity: opa() });
-  const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: '#F59E0B', weight: 7, opacity: opa() });
+  const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: GH.payant, weight: 7, opacity: opa() });
   const routeHit = LW.polyline([], { id: 'route-hit', before: 'top', z: 430, color: '#000', weight: 22, opacity: 0 });
-  map.addLayer(altLayer); map.addLayer(routeCase); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
+  map.addLayer(altLayer); map.addLayer(routeHalo); map.addLayer(routeCase); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
   function couleurs() {
     const c = COL();
-    tollLine.setStyle({ color: c.getPropertyValue('--pay').trim() || '#F59E0B' });
   }
   couleurs();
   global.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', couleurs);
@@ -542,7 +544,8 @@
     const g = { auto: 0, rapide: 0, route: 0, ville: 0 };
     rc.forEach(([s, e, v]) => { const km = a.cumKm[Math.min(e, a.cumKm.length - 1)] - a.cumKm[s]; const c = String(v).toLowerCase(); g[c === 'motorway' ? 'auto' : c === 'trunk' ? 'rapide' : ['primary', 'secondary', 'tertiary'].includes(c) ? 'route' : 'ville'] += km; });
     const t = Object.values(g).reduce((x, y) => x + y, 0) || 1;
-    const C = { auto: ['Autoroute', 'var(--pay)'], rapide: ['Voie rapide', 'var(--blue)'], route: ['Route', 'var(--free)'], ville: ['Ville', 'var(--muted)'] };
+    // Types de route en nuances de bleu (le vert et le rouge sont réservés à gratuit / payant)
+    const C = { auto: ['Autoroute', '#3E6BB4'], rapide: ['Voie rapide', '#5A89D1'], route: ['Route', '#8AA1C3'], ville: ['Ville', '#C4CFDF'] };
     return `<div class="card roadmix"><div class="kv" style="margin:0"><span>Type de route</span><b>${Math.round(g.auto / t * 100)} % autoroute</b></div>
       <div class="paybar">${Object.keys(g).filter((k) => g[k] > 0).map((k) => `<i style="width:${(g[k] / t * 100).toFixed(1)}%;background:${C[k][1]}"></i>`).join('')}</div>
       <div class="paylab" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${Object.keys(g).filter((k) => g[k] > 0).map((k) => `<span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${C[k][1]};margin-right:4px"></i>${C[k][0]} ${fmt.km(g[k])}</span>`).join('')}</div></div>`;
@@ -637,7 +640,12 @@
     routeCase.setLatLngs(show ? x.a.ll : []);
     routeHit.setLatLngs(show && ['itineraire', 'feuille'].includes(S.view) ? x.a.ll : []);
     const peages = show && (['apercu', 'detail'].includes(S.view) || ls.get('peagesCouleur', false));
+    // Péages affichés : trace verte (gratuit) et rouge (payant) bordée de bleu et de blanc ; sinon trace bleue
+    routeLine.setStyle(peages ? { color: GH.gratuit, weight: 6.5 } : { color: GH.route, weight: 7 });
+    routeCase.setStyle(peages ? { color: GH.bordPeage, weight: 9 } : { color: GH.bord, weight: 10 });
+    routeHalo.setLatLngs(peages ? x.a.ll : []);
     tollLine.setLatLngs(peages ? x.a.runs.filter((r) => r.payant).map((r) => x.a.ll.slice(r.s, r.e + 1)) : []);
+    tollLine.setStyle({ weight: 6.5 });
     const alts = show && ls.get('altsVisibles', true) && ['itineraire', 'feuille'].includes(S.view);
     altLayer.setData(FC(alts ? S.alts.map((y, i) => (i === S.sel ? null : { type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: y.a.ll.map(([la, ln]) => [ln, la]) } })).filter(Boolean) : []));
     // Points du trajet
@@ -861,7 +869,7 @@
   $('pfPerso').onchange = () => { map.setPerso($('pfPerso').checked); rFond(); };
   $('pfPeages').onchange = () => { ls.set('peagesCouleur', $('pfPeages').checked); dessiner(); };
   $('pfAlts').onchange = () => { ls.set('altsVisibles', $('pfAlts').checked); dessiner(); };
-  $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); routeCase.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };
+  $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); routeCase.setStyle({ opacity: opa() }); routeHalo.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };
   map.on('fondchange', () => setTimeout(couleurs, 50));
 
   /* --------------------------- Dialogue de saisie -------------------------- */

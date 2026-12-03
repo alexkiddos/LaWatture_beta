@@ -26,7 +26,7 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
 - **Feuille de route** : heure à chaque point, type de route, chaque tronçon découpé en parties
   gratuites et payantes avec km, durée et coût ; actions sur les étapes.
 - **Fond de carte** : LaWatture ou OpenStreetMap ; interrupteur « Fond LaWatture personnalisé » (désactivé : styles OpenFreeMap Positron et Dark d'origine) ; péages en couleur, alternatives, opacité du tracé.
-- **Aperçu de la trace** (avant le guidage) : tronçons payants en orange, gratuits en vert, gares
+- **Aperçu de la trace** (avant le guidage) : tronçons payants en rouge, gratuits en vert, gares
   de péage et montants sur la carte, répartition payant / gratuit, coût par tronçon.
 - **Détail** : entrées et sorties de péage (commune), total et détail des péages.
 
