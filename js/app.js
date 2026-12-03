@@ -163,11 +163,11 @@
     home: '<svg viewBox="0 0 24 24" class="c-green"><path d="M3 11 12 3l9 8v10H3V11Z"/></svg>',
     work: '<svg viewBox="0 0 24 24" class="c-blue"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3"/></svg>',
     star: '<svg viewBox="0 0 24 24" class="c-amber"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>',
-    clock: '<svg viewBox="0 0 24 24"><path d="M12 8l0 4l2 2"/><path d="M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     book: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg>',
     pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>',
     me: '<svg viewBox="0 0 24 24" class="c-blue"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
-    resume: '<svg viewBox="0 0 24 24" class="c-green"><path d="M7 4v16l13 -8l-13 -8"/></svg>',
+    resume: '<svg viewBox="0 0 24 24" class="c-green"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   };
   function rAccueil() {
     const f = favoris();
@@ -329,7 +329,7 @@
     box.innerHTML = `<div class="head-row"><h2 style="font-size:15px">${esc(nomCourt(p))}</h2><span class="muted small">${KIND_TXT[p.kind]}</span></div>
       ${mid ? `<div class="seg" style="margin-top:10px" id="peKind"><button data-k="stop" class="${p.kind === 'stop' ? 'on' : ''}">Étape</button><button data-k="pass" class="${p.kind === 'pass' ? 'on' : ''}">Point de passage</button></div>` : ''}
       ${p.kind === 'stop' ? `<div class="kv"><span>Durée d'arrêt</span><div class="stepper"><button data-d="-15" aria-label="Moins">−</button><b>${fmt.duree((p.arret || 0) * 60)}</b><button data-d="15" aria-label="Plus">+</button></div></div>` : ''}
-      <div class="row2"><button class="ghost grow" id="peChange">Changer le lieu</button>${mid ? '<button class="ghost grow" id="peDel" style="color:var(--danger)">Retirer</button>' : ''}</div>`;
+      <div class="row2"><button class="ghost grow" id="peChange">Changer le lieu</button>${mid ? '<button class="ghost grow" id="peDel">Retirer</button>' : ''}</div>`;
     box.querySelectorAll('#peKind button').forEach((b) => { b.onclick = () => { p.kind = b.dataset.k; sauverPoints(); rEditeur(); }; });
     box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { p.arret = Math.max(0, (p.arret || 0) + +b.dataset.d); sauverPoints(); rEditeur(); }; });
     $('peChange').onclick = () => ouvrirRecherche({ mode: i === 0 ? 'depart' : 'remplacer', idx: i });
@@ -490,8 +490,7 @@
     $('itFeuilleSub').textContent = [nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : '', nPass ? nPass + ' passage' + (nPass > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'Heures, routes, péages';
     $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu pâle sur la carte pour comparer.' : '');
   }
-  const EURO = '<svg viewBox="0 0 24 24" class="euro"><path d="M17.2 7a6 7 0 1 0 0 10"/><path d="M13 10h-8m0 4h8"/></svg>';
-  const stat = (k, v, pay) => `<div class="stat"><small>${k === 'Péages' ? EURO : ''}${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
+  const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
   $('itAlts').onclick = (e) => { const b = e.target.closest('[data-alt]'); if (b) selectionner(+b.dataset.alt); };
   function selectionner(i) { if (i === S.sel || !S.alts[i]) return; S.sel = i; rendre(); dessiner(); }
   $('itFeuille').onclick = () => setView('feuille', 'high');
@@ -530,7 +529,7 @@
       if (leg) o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${leg.cout > 0 ? 'pay' : ''}"></i></span><div class="box">${leg.runs.map((r) => runHtml(r)).join('')}
         <div class="run" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span class="l"><span>Tronçon : ${fmt.km(leg.km)} · ${fmt.duree(leg.sec)}</span></span><span class="r"><b class="${leg.cout ? 'pay' : ''}">${fmt.euros(leg.cout)}</b></span></div></div></div>`;
     });
-    o += `<div class="card total" style="margin-top:14px"><div class="tt"><span>${EURO}Péages du trajet</span><b>${fmt.euros(a.peage)}</b></div><div class="ln"><span>Durée totale (arrêts compris)</span>${fmt.duree(h.total)}</div><div class="ln"><span>Distance</span>${fmt.km(a.km)}</div></div>
+    o += `<div class="card total" style="margin-top:14px"><div class="tt"><span>Péages du trajet</span><b>${fmt.euros(a.peage)}</b></div><div class="ln"><span>Durée totale (arrêts compris)</span>${fmt.duree(h.total)}</div><div class="ln"><span>Distance</span>${fmt.km(a.km)}</div></div>
       <div class="row2"><button class="ghost grow" id="frGpx">Exporter GPX</button><button class="primary grow" id="frGo">Rouler</button></div>`;
     $('frBody').innerHTML = o;
     $('frGpx').onclick = () => exporterGpx();
@@ -617,7 +616,7 @@
         o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${r.payant ? 'pay' : ''}"></i></span><div class="box">${runHtml(r)}${gates}</div></div>`;
       });
     });
-    o += `<div class="card total"><div class="tt"><span>${EURO}Total péages</span><b>${fmt.euros(a.peage)}</b></div>
+    o += `<div class="card total"><div class="tt"><span>Total péages</span><b>${fmt.euros(a.peage)}</b></div>
       ${lignes.map((r) => `<div class="ln"><span>${commune(a.ll[r.s])} → ${commune(a.ll[r.e])} (${esc([...r.refs].join(', ') || '?')})</span>${r.cout ? fmt.euros(r.cout) : '?'}</div>`).join('') || '<div class="ln"><span>Aucun tronçon payant</span></div>'}
       <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>
       <div class="row2"><button class="ghost grow" id="dtGpx">Exporter GPX</button><button class="primary grow" id="dtGo">Lancer le guidage</button></div>`;
@@ -755,8 +754,8 @@
   }
   const ACT = (a, t, ic, cls = '') => `<button class="act ${cls}" data-act="${a}">${ic}${t}</button>`;
   const ICS = {
-    go: '<svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>', stop: '<svg viewBox="0 0 24 24" style="color:#6B7A8F"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/></svg>',
-    pass: '<svg viewBox="0 0 24 24" style="color:#6B7A8F"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg>', home: '<svg viewBox="0 0 24 24" style="color:#7DB343"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/></svg>',
+    go: '<svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>', stop: '<svg viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0"/><path d="M17.657 16.657l-4.243 4.243a2 2 0 0 1 -2.827 0l-4.244 -4.243a8 8 0 1 1 11.314 0"/></svg>',
+    pass: '<svg viewBox="0 0 24 24"><path d="M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/></svg>', home: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/></svg>',
     star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>', copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5H4v11h4"/></svg>',
   };
   let popLieu = null;
