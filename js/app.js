@@ -57,18 +57,18 @@
 
   const opa = () => ls.get('opacite', 100) / 100;
   const COL = () => getComputedStyle(document.documentElement);
-  // Rendu calé sur GraphHopper Maps : trace bleue bordée, alternatives bleu pâle bordées
-  const GH = { route: '#5A89D1', bord: '#4A7CC7', alt: '#B4C5DF', altBord: '#8AA1C3',
+  // Rendu fin façon ABRP : trace bleu vif à liseré bleu clair, alternatives bleu nuit à liseré bleu
+  const GH = { route: '#0A6CF5', bord: '#96CBFF', alt: '#0C2D5A', altBord: '#5B96D8',
     // Mode « péages » (comme GraphHopper Maps) : gratuit vert, payant rouge, liseré bleu et halo blanc
     gratuit: '#4CAF50', payant: '#E53935', bordPeage: '#6F93BE', halo: '#FFFFFF' };
   const altLayer = LW.geojson({ id: 'alts', before: 'top', z: 380, layers: [
     { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 18, 'line-opacity': 0 } },
-    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 8, 'line-opacity': 0.9 } },
-    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.alt, 'line-width': 5, 'line-opacity': 0.9 } }] });
-  const routeHalo = LW.polyline([], { id: 'route-halo', before: 'top', z: 396, color: GH.halo, weight: 12, opacity: opa() });
-  const routeCase = LW.polyline([], { id: 'route-bord', before: 'top', z: 398, color: GH.bord, weight: 10, opacity: opa() });
-  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: GH.route, weight: 7, opacity: opa() });
-  const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: GH.payant, weight: 7, opacity: opa() });
+    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.altBord, 'line-width': 6.5, 'line-opacity': 1 } },
+    { type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': GH.alt, 'line-width': 4.5, 'line-opacity': 1 } }] });
+  const routeHalo = LW.polyline([], { id: 'route-halo', before: 'top', z: 396, color: GH.halo, weight: 9, opacity: opa() });
+  const routeCase = LW.polyline([], { id: 'route-bord', before: 'top', z: 398, color: GH.bord, weight: 7, opacity: opa() });
+  const routeLine = LW.polyline([], { id: 'route', before: 'top', z: 400, color: GH.route, weight: 4.5, opacity: opa() });
+  const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: GH.payant, weight: 4.5, opacity: opa() });
   const routeHit = LW.polyline([], { id: 'route-hit', before: 'top', z: 430, color: '#000', weight: 22, opacity: 0 });
   map.addLayer(altLayer); map.addLayer(routeHalo); map.addLayer(routeCase); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
   function couleurs() {
@@ -490,7 +490,7 @@
     const nStop = S.points.filter((p) => p.kind === 'stop').length;
     $('itStats').innerHTML = stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage, true), a.peage > 0) + stat('Arrivée', fmt.heure(h.arrivee)) + stat('Étapes', String(nStop));
     $('itFeuilleSub').textContent = nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : 'Heures, routes, péages';
-    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu pâle sur la carte pour comparer.' : '');
+    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu nuit sur la carte pour comparer.' : '');
   }
   const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
   $('itAlts').onclick = (e) => { const b = e.target.closest('[data-alt]'); if (b) selectionner(+b.dataset.alt); };
@@ -663,11 +663,11 @@
     routeHit.setLatLngs(show && ['itineraire', 'feuille'].includes(S.view) ? x.a.ll : []);
     const peages = show && (['apercu', 'detail'].includes(S.view) || ls.get('peagesCouleur', false));
     // Péages affichés : trace verte (gratuit) et rouge (payant) bordée de bleu et de blanc ; sinon trace bleue
-    routeLine.setStyle(peages ? { color: GH.gratuit, weight: 6.5 } : { color: GH.route, weight: 7 });
-    routeCase.setStyle(peages ? { color: GH.bordPeage, weight: 9 } : { color: GH.bord, weight: 10 });
+    routeLine.setStyle(peages ? { color: GH.gratuit, weight: 4.5 } : { color: GH.route, weight: 4.5 });
+    routeCase.setStyle(peages ? { color: GH.bordPeage, weight: 7 } : { color: GH.bord, weight: 7 });
     routeHalo.setLatLngs(peages ? x.a.ll : []);
     tollLine.setLatLngs(peages ? x.a.runs.filter((r) => r.payant).map((r) => x.a.ll.slice(r.s, r.e + 1)) : []);
-    tollLine.setStyle({ weight: 6.5 });
+    tollLine.setStyle({ weight: 4.5 });
     const alts = show && ls.get('altsVisibles', true) && ['itineraire', 'feuille'].includes(S.view);
     altLayer.setData(FC(alts ? S.alts.map((y, i) => (i === S.sel ? null : { type: 'Feature', properties: { i }, geometry: { type: 'LineString', coordinates: y.a.ll.map(([la, ln]) => [ln, la]) } })).filter(Boolean) : []));
     // Points du trajet
