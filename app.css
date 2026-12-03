@@ -2,14 +2,14 @@
 :root {
   --bg: #F4F6F9; --sheet: #FFFFFF; --card: #F1F4F8; --card-2: #E6EBF1; --line: #E2E7EE; --line-2: #C9D2DD;
   --ink: #0E1621; --muted: #5B6B7F; --accent: #16A34A; --accent-ink: #FFFFFF; --accent-soft: #DCFCE7;
-  --pay: #E53935; --free: #4CAF50; --blue: #2563EB; --amber: #D97706; --danger: #DC2626; --danger-soft: #FEE2E2;
+  --pay: #E53935; --free: #4CAF50; --blue: #2563EB; --amber: #D97706; --danger: #DC2626; --danger-line: #F3B4B4; --danger-soft: #FEE2E2;
   --route: #5A89D1; --shadow: 0 6px 20px rgba(15, 23, 42, .14);
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0E1621; --sheet: #131E2B; --card: #182433; --card-2: #22303F; --line: #22303F; --line-2: #33445A;
     --ink: #E6EDF5; --muted: #8FA0B4; --accent: #22C55E; --accent-ink: #06210F; --accent-soft: #15301F;
-    --pay: #E53935; --free: #4CAF50; --blue: #60A5FA; --amber: #FBBF24; --danger: #FCA5A5; --danger-soft: #3B1F24;
+    --pay: #E53935; --free: #4CAF50; --blue: #60A5FA; --amber: #FBBF24; --danger: #F87171; --danger-line: #7F2A2A; --danger-soft: #3B1F24;
     --route: #5A89D1; --shadow: 0 8px 24px rgba(0, 0, 0, .4);
   }
 }
@@ -208,7 +208,8 @@ body.has-head #btnMenu { display: none; }
 .gate span { flex: 1; }
 .stop-acts { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .stop-acts button { flex: 1; min-width: 90px; height: 36px; border-radius: 10px; border: 1px solid var(--line-2); background: none; font-size: 12px; font-weight: 600; }
-.stop-acts button.warn { color: inherit; }
+/* Boutons texte d'annulation ou de suppression : accent rouge */
+.stop-acts button.warn, .ghost.danger { color: var(--danger); border-color: var(--danger-line); }
 .paybar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; margin-top: 12px; }
 .paybar i { display: block; height: 100%; } .paybar .pay { background: var(--pay); } .paybar .free { background: var(--free); }
 .paylab { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin: 6px 0 6px; }
@@ -238,7 +239,8 @@ body.has-head #btnMenu { display: none; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.error { background: var(--danger); color: #fff; }
 .toast.action { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
-.toast-btn { border: none; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; padding: 4px 0; }
+.toast-btn { border: none; background: none; color: #F87171; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; font-size: 14px; padding: 4px 0; }
+@media (prefers-color-scheme: dark) { .toast-btn { color: #DC2626; } }   /* message clair en thème sombre */
 .mk.start, .mk.end, .mk.stop, .mk.pass { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 body.deplace .maplibregl-canvas-container { cursor: grabbing; }
 .skel { height: 14px; border-radius: 7px; background: var(--card-2); margin: 10px 0; animation: pulse 1.2s infinite; }

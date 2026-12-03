@@ -331,7 +331,7 @@
     box.innerHTML = `<div class="head-row"><h2 style="font-size:15px">${esc(nomCourt(p))}</h2><span class="muted small">${KIND_TXT[p.kind]}</span></div>
       ${mid ? `<div class="seg" style="margin-top:10px" id="peKind"><button data-k="stop" class="${p.kind === 'stop' ? 'on' : ''}">Étape</button><button data-k="pass" class="${p.kind === 'pass' ? 'on' : ''}">Point de passage</button></div>` : ''}
       ${p.kind === 'stop' ? `<div class="kv"><span>Durée d'arrêt</span><div class="stepper"><button data-d="-15" aria-label="Moins">−</button><b>${fmt.duree((p.arret || 0) * 60)}</b><button data-d="15" aria-label="Plus">+</button></div></div>` : ''}
-      <div class="row2"><button class="ghost grow" id="peChange">Changer le lieu</button>${mid ? '<button class="ghost grow" id="peDel">Retirer</button>' : ''}</div>`;
+      <div class="row2"><button class="ghost grow" id="peChange">Changer le lieu</button>${mid ? '<button class="ghost grow danger" id="peDel">Retirer</button>' : ''}</div>`;
     box.querySelectorAll('#peKind button').forEach((b) => { b.onclick = () => { p.kind = b.dataset.k; sauverPoints(); rEditeur(); }; });
     box.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { p.arret = Math.max(0, (p.arret || 0) + +b.dataset.d); sauverPoints(); rEditeur(); }; });
     $('peChange').onclick = () => ouvrirRecherche({ mode: i === 0 ? 'depart' : 'remplacer', idx: i });
