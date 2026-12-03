@@ -21,7 +21,7 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   110 ou 90 km/h) ; éviter péages, autoroutes, ferries.
 - **Itinéraire** : variantes calculées en parallèle (Plus rapide, Moins cher, Plus court, et sans
   étape intermédiaire « Autre route » par d'autres couloirs, comme GraphHopper Maps ; doublons
-  écartés, 4 au plus), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
+  écartés, 3 itinéraires au plus), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
   partager (lien qui recrée le trajet), exporter en GPX.
 - **Feuille de route** : heure à chaque point, type de route, chaque tronçon découpé en parties
   gratuites et payantes avec km, durée et coût ; actions sur les étapes.

@@ -59,7 +59,7 @@
     if (variante === 'autres') {
       // Itinéraires par d'autres couloirs (comme GraphHopper Maps) : jusqu'à 60 % plus longs en temps,
       // au plus 75 % de route commune avec le principal ; seulement sans étape intermédiaire
-      Object.assign(p, { algorithm: 'alternative_route', 'alternative_route.max_paths': 4,
+      Object.assign(p, { algorithm: 'alternative_route', 'alternative_route.max_paths': 3,
         'alternative_route.max_weight_factor': 1.6, 'alternative_route.max_share_factor': 0.75 });
     }
     let { ok, data } = await post(p);
