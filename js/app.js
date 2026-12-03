@@ -487,9 +487,9 @@
       const hy = TR.horaires(y.a, S.points, departTs());
       return `<button class="alt${i === S.sel ? ' on' : ''}" data-alt="${i}"><i class="t-${y.tags[0]}">${TAG[y.tags[0]].toUpperCase()}</i><b>${fmt.duree(hy.total)}</b><small>${fmt.km(y.a.km)} · ${fmt.euros(y.a.peage, true)} de péages</small></button>`;
     }).join('') : '';
-    const nStop = S.points.filter((p) => p.kind === 'stop').length, nPass = S.points.filter((p) => p.kind === 'pass').length;
-    $('itStats').innerHTML = stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage, true), a.peage > 0) + stat('Arrivée', fmt.heure(h.arrivee)) + stat('Étapes', String(nStop + nPass));
-    $('itFeuilleSub').textContent = [nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : '', nPass ? nPass + ' passage' + (nPass > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'Heures, routes, péages';
+    const nStop = S.points.filter((p) => p.kind === 'stop').length;
+    $('itStats').innerHTML = stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage, true), a.peage > 0) + stat('Arrivée', fmt.heure(h.arrivee)) + stat('Étapes', String(nStop));
+    $('itFeuilleSub').textContent = nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : 'Heures, routes, péages';
     $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu pâle sur la carte pour comparer.' : '');
   }
   const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
@@ -506,6 +506,23 @@
   $('itShare').onclick = () => partager();
 
   /* --------------------------- Feuille de route --------------------------- */
+  // Tronçons entre départ, étapes et arrivée : les points de passage n'y apparaissent pas (leurs tronçons sont fusionnés)
+  function troncons(a) {
+    const out = [];
+    let cur = null;
+    a.legs.forEach((leg, k) => {
+      if (!cur) cur = { k, k2: k + 1, km: 0, sec: 0, cout: 0, runs: [] };
+      cur.km += leg.km; cur.sec += leg.sec; cur.cout += leg.cout; cur.k2 = k + 1;
+      leg.runs.forEach((r) => {
+        const last = cur.runs[cur.runs.length - 1];
+        if (last && last.payant === r.payant) { last.e = r.e; last.km += r.km; last.sec += r.sec; last.cout += r.cout; r.refs.forEach((x) => last.refs.add(x)); }
+        else cur.runs.push({ ...r, refs: new Set(r.refs) });
+      });
+      const suivant = S.points[k + 1];
+      if (!(suivant && suivant.kind === 'pass' && k + 1 < a.legs.length)) { out.push(cur); cur = null; }
+    });
+    return out;
+  }
   const SYM = (k) => `<span class="sym ${k}"></span>`;
   function runHtml(r, hy) {
     const refs = [...r.refs].slice(0, 3).join(' · ');
@@ -517,20 +534,20 @@
     const x = alt(); if (!x) { $('frBody').innerHTML = ''; return; }
     const h = H(), a = x.a;
     let o = melange(x.path, a);
-    a.etapes.forEach((idx, k) => {
-      const p = S.points[k] || { kind: k ? 'end' : 'start', nom: k ? 'Arrivée' : 'Départ' }, t = h.pts[k];
-      const label = KIND_TXT[p.kind] + ' · ' + nomCourt(p);
+    const ligne = (k) => {
+      const idx = a.etapes[k], p = S.points[k] || { kind: k ? 'end' : 'start', nom: k ? 'Arrivée' : 'Départ' }, t = h.pts[k];
       const side = p.kind === 'stop' && t.stop ? fmt.heure(t.arr) + ' → ' + fmt.heure(t.dep) : 'km ' + Math.round(a.cumKm[idx]);
-      o += `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(label)}</b><small>${side}</small></div>`;
-      if (p.kind === 'stop' || p.kind === 'pass') {
-        o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i></i></span><div class="grow"><div class="stop-acts" data-pi="${k}">
-          ${p.kind === 'stop' ? `<button data-a="moins">− 15 min</button><button data-a="plus">+ 15 min</button><button data-a="pass">En passage</button>` : '<button data-a="stop">En étape</button>'}
-          <button data-a="del" class="warn">Retirer</button></div></div></div>`;
-      }
-      const leg = a.legs[k];
-      if (leg) o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${leg.cout > 0 ? 'pay' : ''}"></i></span><div class="box">${leg.runs.map((r) => runHtml(r)).join('')}
-        <div class="run" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span class="l"><span>Tronçon : ${fmt.km(leg.km)} · ${fmt.duree(leg.sec)}</span></span><span class="r"><b class="${leg.cout ? 'pay' : ''}">${fmt.euros(leg.cout)}</b></span></div></div></div>`;
+      let r = `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(KIND_TXT[p.kind] + ' · ' + nomCourt(p))}</b><small>${side}</small></div>`;
+      if (p.kind === 'stop') r += `<div class="tl-leg"><span class="t"></span><span class="bar"><i></i></span><div class="grow"><div class="stop-acts" data-pi="${k}">
+          <button data-a="moins">− 15 min</button><button data-a="plus">+ 15 min</button><button data-a="pass">En passage</button><button data-a="del" class="warn">Retirer</button></div></div></div>`;
+      return r;
+    };
+    troncons(a).forEach((tr) => {
+      o += ligne(tr.k);
+      o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${tr.cout > 0 ? 'pay' : ''}"></i></span><div class="box">${tr.runs.map((r) => runHtml(r)).join('')}
+        <div class="run" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span class="l"><span>Tronçon : ${fmt.km(tr.km)} · ${fmt.duree(tr.sec)}</span></span><span class="r"><b class="${tr.cout ? 'pay' : ''}">${fmt.euros(tr.cout)}</b></span></div></div></div>`;
     });
+    o += ligne(a.etapes.length - 1);
     o += `<div class="card total" style="margin-top:14px"><div class="tt"><span>Péages du trajet</span><b>${fmt.euros(a.peage)}</b></div><div class="ln"><span>Durée totale (arrêts compris)</span>${fmt.duree(h.total)}</div><div class="ln"><span>Distance</span>${fmt.km(a.km)}</div></div>
       <div class="row2"><button class="ghost grow" id="frGpx">Exporter GPX</button><button class="primary grow" id="frGo">Rouler</button></div>`;
     $('frBody').innerHTML = o;
@@ -541,11 +558,13 @@
   function melange(path, a) {
     const rc = (path.details || {}).road_class || [];
     if (!rc.length) return '';
-    const g = { auto: 0, rapide: 0, route: 0, ville: 0 };
-    rc.forEach(([s, e, v]) => { const km = a.cumKm[Math.min(e, a.cumKm.length - 1)] - a.cumKm[s]; const c = String(v).toLowerCase(); g[c === 'motorway' ? 'auto' : c === 'trunk' ? 'rapide' : ['primary', 'secondary', 'tertiary'].includes(c) ? 'route' : 'ville'] += km; });
+    const g = { auto: 0, rapide: 0, principale: 0, secondaire: 0, ville: 0 };
+    const CL = { motorway: 'auto', trunk: 'rapide', primary: 'principale', secondary: 'secondaire', tertiary: 'secondaire' };
+    rc.forEach(([s, e, v]) => { const km = a.cumKm[Math.min(e, a.cumKm.length - 1)] - a.cumKm[s]; g[CL[String(v).toLowerCase()] || 'ville'] += km; });
     const t = Object.values(g).reduce((x, y) => x + y, 0) || 1;
-    // Types de route en nuances de bleu (le vert et le rouge sont réservés à gratuit / payant)
-    const C = { auto: ['Autoroute', '#3E6BB4'], rapide: ['Voie rapide', '#5A89D1'], route: ['Route', '#8AA1C3'], ville: ['Ville', '#C4CFDF'] };
+    // Couleurs des routes du fond de carte LaWatture : on retrouve sur la carte chaque type du graphe
+    const C = { auto: ['Autoroute', '#E5657D'], rapide: ['Voie rapide', '#FD7E57'], principale: ['Route principale', '#FFB85A'],
+      secondaire: ['Route secondaire', '#E6DC3A'], ville: ['Ville et autres', '#A3A3A3'] };
     return `<div class="card roadmix"><div class="kv" style="margin:0"><span>Type de route</span><b>${Math.round(g.auto / t * 100)} % autoroute</b></div>
       <div class="paybar">${Object.keys(g).filter((k) => g[k] > 0).map((k) => `<i style="width:${(g[k] / t * 100).toFixed(1)}%;background:${C[k][1]}"></i>`).join('')}</div>
       <div class="paylab" style="justify-content:flex-start;gap:12px;flex-wrap:wrap">${Object.keys(g).filter((k) => g[k] > 0).map((k) => `<span><i style="display:inline-block;width:8px;height:8px;border-radius:2px;background:${C[k][1]};margin-right:4px"></i>${C[k][0]} ${fmt.km(g[k])}</span>`).join('')}</div></div>`;
@@ -569,8 +588,8 @@
     const kmP = a.kmPayant, kmG = Math.max(0, a.km - kmP);
     $('apBar').innerHTML = a.km ? `<div class="paybar">${a.runs.map((r) => `<i class="${r.payant ? 'pay' : 'free'}" style="width:${(r.km / a.km * 100).toFixed(2)}%"></i>`).join('')}</div>
       <div class="paylab"><span><b>${fmt.km(kmP)} payants</b> (${Math.round(kmP / a.km * 100)} %)</span><span>${fmt.km(kmG)} gratuits</span></div>` : '';
-    $('apLegs').innerHTML = a.legs.map((leg, k) => {
-      const A = S.points[k], B = S.points[k + 1];
+    $('apLegs').innerHTML = troncons(a).map((leg) => {
+      const A = S.points[leg.k], B = S.points[leg.k2];
       return `<div class="item" style="display:block"><div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">${esc(nomCourt(A))} → ${esc(nomCourt(B))}</b><b class="${leg.cout ? 'c-amber' : 'muted'}">${fmt.euros(leg.cout)}</b></div>
         <small>${fmt.km(leg.km)} · ${fmt.duree(leg.sec)}</small>${leg.runs.map((r) => runHtml(r)).join('')}</div>`;
     }).join('');
@@ -606,11 +625,13 @@
     $('dtSub').textContent = `${S.importe ? S.importe.nom : titre()} · ${fmt.km(a.km)} · ${fmt.duree(h.total)}`;
     let o = '';
     const lignes = [];
-    a.etapes.forEach((idx, k) => {
-      const p = S.points[k] || { kind: k ? 'end' : 'start' }, t = h.pts[k];
-      o += `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(KIND_TXT[p.kind] + ' · ' + nomCourt(p))}</b><small>${p.kind === 'stop' && t.stop ? 'arrêt ' + fmt.duree(t.stop) : 'km ' + Math.round(a.cumKm[idx])}</small></div>`;
-      const leg = a.legs[k]; if (!leg) return;
-      leg.runs.forEach((r) => {
+    const ligne = (k) => {
+      const idx = a.etapes[k], p = S.points[k] || { kind: k ? 'end' : 'start' }, t = h.pts[k];
+      return `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(KIND_TXT[p.kind] + ' · ' + nomCourt(p))}</b><small>${p.kind === 'stop' && t.stop ? 'arrêt ' + fmt.duree(t.stop) : 'km ' + Math.round(a.cumKm[idx])}</small></div>`;
+    };
+    troncons(a).forEach((tr) => {
+      o += ligne(tr.k);
+      tr.runs.forEach((r) => {
         let gates = '';
         if (r.payant) {
           gates = `<div class="gate"><span>Entrée · ${commune(a.ll[r.s])}</span>ticket</div><div class="gate"><span>Sortie · ${commune(a.ll[r.e])}</span>${r.cout ? fmt.euros(r.cout) : 'tarif ?'}</div>`;
@@ -619,6 +640,7 @@
         o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${r.payant ? 'pay' : ''}"></i></span><div class="box">${runHtml(r)}${gates}</div></div>`;
       });
     });
+    o += ligne(a.etapes.length - 1);
     o += `<div class="card total"><div class="tt"><span>Total péages</span><b>${fmt.euros(a.peage)}</b></div>
       ${lignes.map((r) => `<div class="ln"><span>${commune(a.ll[r.s])} → ${commune(a.ll[r.e])} (${esc([...r.refs].join(', ') || '?')})</span>${r.cout ? fmt.euros(r.cout) : '?'}</div>`).join('') || '<div class="ln"><span>Aucun tronçon payant</span></div>'}
       <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>
