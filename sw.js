@@ -1,8 +1,8 @@
 /* Service worker de LaWatture β : portée ./, cache « lw2-… » (les anciens caches « lwb-… » sont supprimés).
    Réseau d'abord, repli sur le cache hors ligne. Incrémenter CACHE à chaque modification. */
-const CACHE = 'lw2-v18';
+const CACHE = 'lw2-v19';
 const SHELL = ['./', './index.html', './app.css', './carte.css', './carte.js', './commun.js', './manifest.json',
-  './js/base.js', './js/routage.js', './js/trace.js', './js/import.js', './js/app.js',
+  './js/base.js', './js/routage.js', './js/trace.js', './js/import.js', './js/bornes.js', './js/app.js',
   './synthese_par_route.csv', './styles/lawatture-jour.json', './styles/lawatture-nuit.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

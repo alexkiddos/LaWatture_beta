@@ -54,7 +54,7 @@ h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: v
   #map { height: 100% !important; }
   .sheet-drag-buffer, .sheet-handle-zone { display: none; }
   .sheet { order: -1; width: clamp(340px, 34vw, 420px); height: 100% !important; border-radius: 0; padding-top: 14px; box-shadow: 4px 0 16px rgba(0,0,0,.15); }
-  .mbtn#btnMenu { left: calc(clamp(340px, 34vw, 420px) + 12px); }
+  .mrow { left: calc(clamp(340px, 34vw, 420px) + 12px); }
   .route-head, .legend { left: calc(clamp(340px, 34vw, 420px) + 68px) !important; }
 }
 
@@ -64,10 +64,11 @@ h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: v
 .mbtn.sm { width: 40px; height: 40px; box-shadow: none; background: var(--card-2); }
 .mbtn:active { background: var(--card-2); }
 .mbtn.on { background: var(--accent); color: var(--accent-ink); }
-#btnMenu { position: fixed; z-index: 10; top: calc(12px + env(safe-area-inset-top)); left: 12px; }
-.mcol { position: fixed; z-index: 10; right: 12px; top: calc(12px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
-body.has-head .mcol { top: calc(84px + env(safe-area-inset-top)); }
-body.has-head #btnMenu { display: none; }
+/* Façon ABRP : bornes + position en haut à gauche, burger en haut à droite, « voir tout le trajet » dessous */
+.mrow { position: fixed; z-index: 10; top: calc(12px + env(safe-area-inset-top)); left: 12px; display: flex; gap: 8px; }
+#btnMenu { position: fixed; z-index: 10; top: calc(12px + env(safe-area-inset-top)); right: 12px; }
+.mcol { position: fixed; z-index: 10; right: 12px; top: calc(64px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 8px; }
+svg .fill-c { fill: currentColor; stroke: none; }
 .route-head { position: fixed; z-index: 11; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; background: var(--card); border-radius: 16px;
   padding: 8px; display: flex; align-items: center; gap: 10px; box-shadow: var(--shadow); }
 .rh-text { flex: 1; min-width: 0; text-align: left; border: none; background: none; padding: 0; display: flex; flex-direction: column; }
@@ -286,3 +287,74 @@ body.deplace .maplibregl-canvas-container { cursor: grabbing; }
 .leg summary i { font-style: normal; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
 .leg[open] summary i { text-decoration: none; }
 .leg[open] { background: var(--card); border-radius: 12px; padding: 2px 10px 8px; }
+
+/* ---------- Accueil façon ABRP : recherche + réglages, raccourcis ---------- */
+.home-row { display: flex; gap: 8px; align-items: center; }
+.home-row .search-btn { flex: 1; min-width: 0; border-radius: 26px; padding: 0 18px; }
+.rbtn { position: relative; width: 48px; height: 48px; flex: none; border-radius: 50%; border: none; background: var(--card); color: var(--ink); display: grid; place-items: center; }
+.home-row .rbtn { width: 52px; height: 52px; }
+.rbtn:active { background: var(--card-2); }
+.rbtn-ghost { width: 48px; height: 48px; flex: none; }
+.dotb { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 10px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 20px; border: none; background: var(--card);
+  color: var(--ink); font-weight: 600; font-size: 14px; white-space: nowrap; }
+.chip svg { width: 18px; height: 18px; }
+.chip.on { background: var(--ink); color: var(--sheet); }
+.chip .chev { width: 14px; height: 14px; }
+.mt { margin-top: 12px; }
+h4 { font-size: 16px; font-weight: 600; margin: 22px 0 8px; }
+h2.center { flex: 1; text-align: center; font-size: 20px; }
+
+/* Panneaux hauts (bornes, filtres, trajets, favoris) */
+.panel.tall { height: 88vh; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+@media (min-width: 560px) { .panel.tall { height: min(88vh, 760px); } }
+.panel.tall > .scroll, .bn-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 0 16px 12px; }
+.bn-list { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.panel.tall .card { background: var(--sheet); }
+.pill { height: 44px; padding: 0 18px; border-radius: 22px; border: none; background: var(--card-2); font-weight: 600; flex: none; }
+.pill:disabled { opacity: .45; }
+
+/* Filtres */
+.seg.big { background: var(--card-2); border-radius: 26px; padding: 5px; }
+.seg.big button { height: 44px; border-radius: 22px; color: var(--ink); font-size: 15px; display: grid; place-items: center; }
+.seg.big button.on { background: var(--ink); color: var(--sheet); }
+.seg.big svg { width: 20px; height: 20px; }
+.bolts { display: flex; } .bolts svg { width: 16px; height: 20px; margin: 0 -2px; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag { height: 38px; padding: 0 14px; border-radius: 19px; border: none; background: var(--card-2); font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag.on { background: var(--ink); color: var(--sheet); }
+
+/* Cartes de bornes */
+.bn { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; background: var(--sheet); border-radius: 16px; padding: 14px; text-align: left; border: none; width: 100%; }
+.bn-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; border: none; background: none; padding: 0; text-align: left; }
+.bn-txt b { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bn-txt small { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bn-go { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
+.bn-go button { width: 52px; height: 52px; border-radius: 50%; border: none; background: var(--card-2); color: var(--ink); display: grid; place-items: center; }
+.bn-meta { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; font-size: 15px; color: var(--muted); }
+.bn-meta span { display: inline-flex; align-items: center; gap: 6px; }
+.bn-meta .kw { color: var(--ink); font-weight: 600; }
+.bn-meta i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.lv0 { color: #16A34A; } .lv1 { color: #2563EB; } .lv2 { color: #7C3AED; } .lv3 { color: #DB2777; }
+.bn-state { text-align: center; padding: 32px 12px; color: var(--muted); font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
+/* Mes trajets */
+.tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 16px; background: var(--sheet); }
+.tabs button { height: 42px; border-radius: 12px; border: none; background: var(--card-2); display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; font-size: 15px; }
+.tabs button.on { background: var(--ink); color: var(--sheet); }
+.tabs svg { width: 18px; height: 18px; }
+.cards { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.tc { display: flex; align-items: center; gap: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 12px 8px 12px 14px; }
+.tc-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; border: none; background: none; padding: 0; text-align: left; }
+.tc-txt b { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-txt span { font-size: 14px; display: flex; align-items: center; gap: 6px; } .tc-txt span svg { width: 15px; height: 15px; }
+.tc-txt small { font-size: 12px; color: var(--muted); }
+.tc .x { width: 44px; height: 44px; border: none; background: none; color: var(--muted); display: grid; place-items: center; flex: none; }
+.item.add b { color: var(--blue); } .item.add svg { color: var(--blue); }
+.panel.tall .card.list { padding: 0 14px; }
+.panel.tall .card.list .item { padding: 14px 0; }
+.panel.tall .card.list .tog { padding: 14px 0; }
+.fav-mk { width: 26px; height: 26px; border-radius: 50%; background: var(--sheet); color: var(--amber); display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0,0,0,.35); cursor: pointer; }
+.fav-mk svg { width: 15px; height: 15px; fill: currentColor; stroke: none; }

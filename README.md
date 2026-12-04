@@ -8,9 +8,17 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
 
 ## Ce qui est en place
 
-- **Accueil** : carte plein écran, tiroir à trois positions (réduit, mi-hauteur, plein écran),
-  « Où allez-vous ? », raccourcis Maison / Travail / Favoris, favoris, trajets enregistrés,
-  récents, « Reprendre le dernier trajet », import d'un tracé (GPX, GeoJSON, GeoRouter).
+- **Accueil** (façon ABRP) : carte plein écran ouverte sur la dernière position connue (sinon la
+  France), recadrée dès que le GPS répond. En haut à gauche ⚡ (bornes) et ⌖ (recentrer) ; en haut à
+  droite ☰ (affichage de la carte). Tiroir réduit : « Où allez-vous ? » avec, à droite, les réglages
+  de calcul d'itinéraire, puis les raccourcis Mes trajets / Maison / Travail / Modifier (favoris).
+- **Bornes (⚡)** : bornes à moins de 30 km (fichier IRVE de data.gouv.fr, gardé 7 jours sur
+  l'appareil), triées par distance ou puissance ; filtres puissance (< 50, 50+, 150+, 250+ kW),
+  nombre de points, opérateurs, accès libre ; « Y aller » ou voir la borne sur la carte.
+- **Affichage de la carte (☰)** : fond, péages en couleur, alternatives, opacité du tracé, bornes et
+  favoris sur la carte, import d'un tracé.
+- **Mes trajets** (enregistrés, récents et « Reprendre ») et **Favoris** (maison, travail, lieux,
+  ajouter, afficher sur la carte) s'ouvrent en panneaux depuis les raccourcis.
 - **Gestes sur la carte** : appui long (ou clic droit) → Y aller, ajouter une étape ou un point de
   passage, partir d'ici, favori, copier les coordonnées ; maintenir un marqueur (0,5 s) puis le glisser pour déplacer un
   point ; toucher un tracé bleu nuit pour comparer et choisir ; toucher le tracé actif pour ajouter
@@ -29,7 +37,7 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   étapes : − 15 / + 15 min, en passage, retirer), entre deux cartes la ligne « durée · km · € » qui se
   déplie sur les parties gratuites et payantes (entrée → sortie de péage), puis récapitulatif des
   péages et type de route.
-- **Fond de carte** : LaWatture ou OpenStreetMap ; interrupteur « Fond LaWatture personnalisé » (désactivé : styles OpenFreeMap Positron et Dark d'origine) ; péages en couleur, alternatives, opacité du tracé.
+- **Fond de carte** (dans ☰) : LaWatture ou OpenStreetMap ; interrupteur « Fond LaWatture personnalisé » (désactivé : styles OpenFreeMap Positron et Dark d'origine).
 - **Aperçu de la trace** (avant le guidage) : trace verte (gratuit) et rouge (payant), coût de chaque
   tronçon payant sur la carte, barre payant / gratuit, « Lancer le guidage ».
 - **Partager** : envoyer un lien qui recrée le trajet, ou exporter en GPX.

@@ -46,14 +46,23 @@
     map: () => map,
     heights: () => {
       const vh = global.innerHeight, top = 56, foot = $('sheetFoot').offsetHeight;
-      return { low: handle.offsetHeight + pinned.offsetHeight + (foot || 6), mid: Math.round(vh * 0.5), high: Math.max(vh - top, 200) };
+      const low = handle.offsetHeight + pinned.offsetHeight + (foot || 6);
+      // Accueil : le tiroir ne montre que la recherche et les raccourcis (le reste est dans des panneaux)
+      if (S.view === 'accueil') return { low, mid: low, high: low };
+      return { low, mid: Math.round(vh * 0.5), high: Math.max(vh - top, 200) };
     },
     noDrag: 'input, .seg, .tiles, .stepper, .grip',
     onTap: (st) => sheetCtl.set(st === 'low' ? 'mid' : st === 'mid' ? 'high' : 'low'),
   });
   map = LW.map('map', { minZoom: 2, maxZoom: 19, zoomControl: false });
   sheetCtl.refresh();
-  requestAnimationFrame(() => { map.invalidateSize(); map.fitBounds(LW.latLngBounds([42.3, -4.8], [51.1, 8.2]), { padding: [10, 10] }); });
+  // Ouverture : dernière position connue, sinon la France ; le GPS recadre dès qu'il répond (cf. Démarrage)
+  const posConnue = ls.get('dernierePos', null);
+  requestAnimationFrame(() => {
+    map.invalidateSize();
+    if (posConnue) map.setView(posConnue, 14);
+    else map.fitBounds(LW.latLngBounds([42.3, -4.8], [51.1, 8.2]), { padding: [10, 10] });
+  });
 
   const opa = () => ls.get('opacite', 100) / 100;
   const COL = () => getComputedStyle(document.documentElement);
@@ -93,6 +102,7 @@
       if (!navigator.geolocation) { rej(new Error('Géolocalisation indisponible')); return; }
       navigator.geolocation.getCurrentPosition((p) => {
         S.fix = { lat: p.coords.latitude, lng: p.coords.longitude, ts: Date.now() };
+        ls.set('dernierePos', { lat: +S.fix.lat.toFixed(5), lng: +S.fix.lng.toFixed(5) });
         montrerMoi(); res(S.fix);
       }, (e) => rej(e), { enableHighAccuracy: true, timeout, maximumAge: 60000 });
     });
@@ -177,32 +187,60 @@
   };
   function rAccueil() {
     const f = favoris();
-    let h = '';
-    if (f.maison) h += itemLieu(IC.home, 'Maison', f.maison.detail || f.maison.nom, 'data-go="maison"', 'maison');
-    if (f.travail) h += itemLieu(IC.work, 'Travail', f.travail.detail || f.travail.nom, 'data-go="travail"', 'travail');
-    f.lieux.forEach((l, i) => { h += itemLieu(IC.star, l.nom, l.detail || '', `data-go="fav:${i}"`, 'fav:' + i); });
-    $('favList').innerHTML = h || '<div class="empty">Appui long sur la carte ou ★ dans la recherche pour ajouter un favori.</div>';
-    const trips = ls.get('trajets', []);
-    $('tripSec').hidden = !trips.length;
-    $('tripList').innerHTML = trips.map((t, i) => itemLieu(IC.book, t.nom, [t.km ? fmt.km(t.km) : '', t.pts ? t.pts.length - 2 + ' arrêt(s)' : ''].filter(Boolean).join(' · '), `data-trip="${i}"`, 'trip:' + i)).join('');
-    const r = recents();
-    let rh = '';
-    const last = ls.get('dernier', null);
-    if (last && last.points && last.points.length > 1) rh += itemLieu(IC.resume, 'Reprendre : ' + last.titre, 'Dernier itinéraire calculé', 'data-resume="1"', '');
-    rh += r.map((p, i) => itemLieu(IC.clock, p.nom, p.detail || '', `data-rec="${i}"`, 'rec:' + i)).join('');
-    $('recSec').hidden = !rh;
-    $('recList').innerHTML = rh;
+    $('qTravailTxt').textContent = f.travail ? 'Travail' : 'Définir travail';
+    $('qMaisonTxt').textContent = f.maison ? 'Maison' : 'Définir maison';
+    dessinerFavoris();
   }
   $('homeSearch').onclick = () => ouvrirRecherche({ mode: 'dest' });
+  $('homeOpts').onclick = () => setView('options', 'high');
   document.querySelectorAll('[data-fav]').forEach((b) => { b.onclick = () => allerFavori(b.dataset.fav); });
-  $('qFavs').onclick = () => { sheetCtl.set('high'); $('favSec').scrollIntoView({ behavior: 'smooth' }); };
-  function allerFavori(k) {
-    const f = favoris();
-    const p = k.startsWith('fav:') ? f.lieux[+k.slice(4)] : f[k];
-    if (!p) { ouvrirRecherche({ mode: 'fav-' + k }); return; }
-    allerA(p);
+  $('qTrips').onclick = () => { rTrajets(); ouvrirPanneau('panelTrajets'); };
+  $('qEdit').onclick = () => { rFavoris(); ouvrirPanneau('panelFavoris'); };
+
+  /* ---- Mes trajets : enregistrés et récents ---- */
+  let trTab = 'enr';
+  const ICM = {
+    clock: '<svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M6 16V10a4 4 0 0 1 4-4h6"/></svg>',
+    stops: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+  };
+  const dateCourte = (ts) => new Date(ts).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  function carteTrajet(titre, lignes, pied, attrs, x) {
+    return `<div class="tc"><button class="tc-txt" ${attrs}><b>${esc(titre)}</b>${lignes.map(([ic, t]) => `<span>${ic}${esc(t)}</span>`).join('')}${pied ? `<small>${esc(pied)}</small>` : ''}</button>`
+      + (x ? `<button class="x" data-x="${x}" aria-label="Retirer">${ICM.x}</button>` : '') + '</div>';
   }
-  $('sheetBody').addEventListener('click', (e) => {
+  function rTrajets() {
+    $('trTabs').querySelectorAll('button').forEach((b) => { const on = b.dataset.t === trTab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    let h = '';
+    if (trTab === 'enr') {
+      h = ls.get('trajets', []).map((t, i) => carteTrajet(t.nom,
+        [t.km ? [ICM.clock, fmt.km(t.km)] : null, t.pts && t.pts.length > 2 ? [ICM.stops, (t.pts.length - 2) + ' arrêt(s)'] : null].filter(Boolean),
+        t.ts ? 'Enregistré le ' + dateCourte(t.ts) : '', `data-trip="${i}"`, 'trip:' + i)).join('');
+      if (!h) h = '<div class="bn-state">Aucun trajet enregistré.<br>Sur un itinéraire, touchez « Partager » puis « Enregistrer le trajet ».</div>';
+    } else {
+      const last = ls.get('dernier', null);
+      if (last && last.points && last.points.length > 1) h += carteTrajet('Reprendre : ' + last.titre, [], 'Dernier itinéraire calculé', 'data-resume="1"', '');
+      h += recents().map((p, i) => carteTrajet(p.nom, p.detail ? [[ICM.stops, p.detail]] : [], p.ts ? dateCourte(p.ts) : '', `data-rec="${i}"`, 'rec:' + i)).join('');
+      if (!h) h = '<div class="bn-state">Aucune destination récente.</div>';
+    }
+    $('trList').innerHTML = h;
+  }
+  $('trTabs').onclick = (e) => { const b = e.target.closest('[data-t]'); if (b) { trTab = b.dataset.t; rTrajets(); } };
+
+  /* ---- Favoris ---- */
+  function rFavoris() {
+    const f = favoris();
+    let h = itemLieu(IC.home, 'Maison', f.maison ? (f.maison.detail || f.maison.nom) : 'Définir une adresse', f.maison ? 'data-go="maison"' : 'data-def="maison"', f.maison ? 'maison' : '');
+    h += itemLieu(IC.work, 'Travail', f.travail ? (f.travail.detail || f.travail.nom) : 'Définir une adresse', f.travail ? 'data-go="travail"' : 'data-def="travail"', f.travail ? 'travail' : '');
+    f.lieux.forEach((l, i) => { h += itemLieu(IC.star, l.nom, l.detail || '', `data-go="fav:${i}"`, 'fav:' + i); });
+    $('fvList').innerHTML = h;
+    $('fvCarte').checked = ls.get('favorisCarte', false);
+  }
+  $('fvAdd').onclick = () => { fermerPanneaux(); ouvrirRecherche({ mode: 'fav-lieu' }); };
+  $('fvCarte').onchange = () => { ls.set('favorisCarte', $('fvCarte').checked); dessinerFavoris(); };
+
+  // Listes des panneaux Mes trajets et Favoris : aller, reprendre, retirer, définir
+  function clicListe(e) {
     const x = e.target.closest('[data-x]');
     if (x) {
       e.stopPropagation();
@@ -211,14 +249,23 @@
       else if (k.startsWith('fav:')) { f.lieux.splice(+k.slice(4), 1); ls.set('favoris', f); }
       else if (k.startsWith('rec:')) { const r = recents(); r.splice(+k.slice(4), 1); ls.set('recents', r); }
       else if (k.startsWith('trip:')) { const t = ls.get('trajets', []); t.splice(+k.slice(5), 1); ls.set('trajets', t); }
-      rAccueil(); return;
+      rTrajets(); rFavoris(); rAccueil(); return;
     }
-    const go = e.target.closest('[data-go]'); if (go) { allerFavori(go.dataset.go); return; }
-    const rec = e.target.closest('[data-rec]'); if (rec) { allerA(recents()[+rec.dataset.rec]); return; }
+    const def = e.target.closest('[data-def]'); if (def) { fermerPanneaux(); ouvrirRecherche({ mode: 'fav-' + def.dataset.def }); return; }
+    const go = e.target.closest('[data-go]'); if (go) { fermerPanneaux(); allerFavori(go.dataset.go); return; }
+    const rec = e.target.closest('[data-rec]'); if (rec) { fermerPanneaux(); allerA(recents()[+rec.dataset.rec]); return; }
     const tr = e.target.closest('[data-trip]');
-    if (tr) { const t = ls.get('trajets', [])[+tr.dataset.trip]; if (t) { S.points = t.pts.map((p) => ({ ...p, id: uid() })); if (t.options) S.options = Object.assign({}, OPTS0, t.options); planifier(); } return; }
-    if (e.target.closest('[data-resume]')) { const l = ls.get('dernier', null); if (l) { S.points = l.points.map((p) => ({ ...p, id: uid() })); planifier(); } }
-  });
+    if (tr) { fermerPanneaux(); const t = ls.get('trajets', [])[+tr.dataset.trip]; if (t) { S.points = t.pts.map((p) => ({ ...p, id: uid() })); if (t.options) S.options = Object.assign({}, OPTS0, t.options); planifier(); } return; }
+    if (e.target.closest('[data-resume]')) { fermerPanneaux(); const l = ls.get('dernier', null); if (l) { S.points = l.points.map((p) => ({ ...p, id: uid() })); planifier(); } }
+  }
+  $('panelTrajets').addEventListener('click', clicListe);
+  $('panelFavoris').addEventListener('click', clicListe);
+  function allerFavori(k) {
+    const f = favoris();
+    const p = k.startsWith('fav:') ? f.lieux[+k.slice(4)] : f[k];
+    if (!p) { ouvrirRecherche({ mode: 'fav-' + k }); return; }
+    allerA(p);
+  }
   function allerA(p) {
     S.points = [maPos(), lieu(p, 'end')];
     S.importe = null;
@@ -229,7 +276,7 @@
   /* ------------------------------ Recherche -------------------------------- */
   const CTX = {
     dest: 'Destination', depart: 'Point de départ', ajout: 'Ajouter un arrêt', remplacer: 'Changer ce point',
-    'fav-maison': 'Définir l\'adresse de la maison', 'fav-travail': 'Définir l\'adresse du travail',
+    'fav-maison': 'Définir l\'adresse de la maison', 'fav-travail': 'Définir l\'adresse du travail', 'fav-lieu': 'Ajouter un favori',
   };
   let srT = null, srRes = [];
   function ouvrirRecherche(ctx) {
@@ -292,8 +339,9 @@
     if (c.mode === 'fav-maison' || c.mode === 'fav-travail') {
       const f = favoris(); f[c.mode.slice(4)] = { nom: p.nom, detail: p.detail, lat: p.lat, lng: p.lng }; ls.set('favoris', f);
       toast((c.mode === 'fav-maison' ? 'Maison' : 'Travail') + ' enregistré.');
-      S.back = []; allerA(p); return;
+      S.back = []; setView('accueil'); return;
     }
+    if (c.mode === 'fav-lieu') { ajouterFavori(p); S.back = []; setView('accueil'); rFavoris(); ouvrirPanneau('panelFavoris'); return; }
     if (c.mode === 'depart') { if (!S.points.length) S.points.push(maPos()); S.points[0] = p.maPos ? maPos() : lieu(p, 'start'); }
     else if (c.mode === 'ajout') { const np = lieu(p, c.kind || 'stop'); S.points.splice(meilleurRang(np), 0, np); S.selPt = S.points.indexOf(np); }
     else if (c.mode === 'remplacer') { const old = S.points[c.idx]; S.points[c.idx] = p.maPos ? maPos() : Object.assign(lieu(p, old.kind), { arret: old.arret }); }
@@ -773,13 +821,15 @@
     star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>', copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5H4v11h4"/></svg>',
   };
   let popLieu = null;
-  function menuLieu(ll, pt) {
-    popLieu = { lat: ll.lat, lng: ll.lng, nom: 'Point sur la carte', detail: '' };
+  // connu : { nom, detail } d'un lieu déjà nommé (borne, favori) ; sinon le nom vient de la commune
+  function menuLieu(ll, pt, connu) {
+    popLieu = { lat: ll.lat, lng: ll.lng, nom: connu ? connu.nom : 'Point sur la carte', detail: connu ? connu.detail : '' };
     const route = !!alt() && !S.importe;
-    ouvrirPop(pt, `<div class="ph"><span class="grow"><b id="popNom">Point sur la carte</b><small>${ll.lat.toFixed(5).replace('.', ',')} · ${ll.lng.toFixed(5).replace('.', ',')}</small></span></div>
+    const sous = connu && connu.detail ? esc(connu.detail) : `${ll.lat.toFixed(5).replace('.', ',')} · ${ll.lng.toFixed(5).replace('.', ',')}`;
+    ouvrirPop(pt, `<div class="ph"><span class="grow"><b id="popNom">${esc(popLieu.nom)}</b><small>${sous}</small></span></div>
       ${ACT('go', 'Y aller', ICS.go, 'go')}${route ? ACT('stop', 'Ajouter comme étape', ICS.stop) + ACT('pass', 'Ajouter comme point de passage', ICS.pass) : ''}
       ${ACT('from', 'Partir d\'ici', ICS.home)}${ACT('fav', 'Ajouter aux favoris', ICS.star)}${ACT('copy', 'Copier les coordonnées', ICS.copy)}`);
-    LWC.reverseCommune(ll.lat, ll.lng).then((n) => { if (n && popLieu && popLieu.lat === ll.lat) { popLieu.nom = n; const e = $('popNom'); if (e) e.textContent = n; } }).catch(() => {});
+    if (!connu) LWC.reverseCommune(ll.lat, ll.lng).then((n) => { if (n && popLieu && popLieu.lat === ll.lat) { popLieu.nom = n; const e = $('popNom'); if (e) e.textContent = n; } }).catch(() => {});
   }
   pop.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -852,15 +902,14 @@
   }
 
   /* --------------------------- Panneaux et menu --------------------------- */
+  const PANNEAUX = ['panelMenu', 'panelGo', 'panelShare', 'panelTrajets', 'panelFavoris', 'panelBornes', 'panelFiltres'];
   function ouvrirPanneau(id) { fermerPanneaux(); $(id).hidden = false; $('scrim').hidden = false; }
-  function fermerPanneaux() { ['panelFond', 'panelMenu', 'panelGo', 'panelShare'].forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
+  function fermerPanneaux() { PANNEAUX.forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
   $('scrim').onclick = fermerPanneaux;
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = fermerPanneaux; });
-  $('btnMenu').onclick = () => ouvrirPanneau('panelMenu');
-  $('btnFond').onclick = () => { rFond(); ouvrirPanneau('panelFond'); };
-  $('mnFond').onclick = () => { rFond(); ouvrirPanneau('panelFond'); };
+  // Burger : options d'affichage de la carte
+  $('btnMenu').onclick = () => { rFond(); ouvrirPanneau('panelMenu'); };
   $('mnImport').onclick = () => { fermerPanneaux(); $('fileInput').click(); };
-  $('mnOpts').onclick = () => { fermerPanneaux(); setView('options', 'high'); };
   function rFond() {
     const f = map.getFond();
     document.querySelectorAll('.fond').forEach((b) => b.classList.toggle('on', b.dataset.fond === f));
@@ -870,12 +919,139 @@
     $('pfPersoSub').textContent = f === 'osm' ? 'S\'applique au fond LaWatture' : (map.getPerso() ? 'Mes retouches des fonds clair et foncé' : 'Styles OpenFreeMap d\'origine (Positron / Dark)');
     $('pfPeages').checked = ls.get('peagesCouleur', false); $('pfAlts').checked = ls.get('altsVisibles', true);
     $('pfOpa').value = ls.get('opacite', 100); $('pfOpaVal').textContent = $('pfOpa').value + ' %';
+    $('pfBornes').checked = ls.get('bornesCarte', false); $('pfFavoris').checked = ls.get('favorisCarte', false);
   }
   document.querySelectorAll('.fond').forEach((b) => { b.onclick = () => { map.setFond(b.dataset.fond); rFond(); }; });
   $('pfPerso').onchange = () => { map.setPerso($('pfPerso').checked); rFond(); };
   $('pfPeages').onchange = () => { ls.set('peagesCouleur', $('pfPeages').checked); dessiner(); };
   $('pfAlts').onchange = () => { ls.set('altsVisibles', $('pfAlts').checked); dessiner(); };
   $('pfOpa').oninput = () => { ls.set('opacite', +$('pfOpa').value); $('pfOpaVal').textContent = $('pfOpa').value + ' %'; routeLine.setStyle({ opacity: opa() }); routeCase.setStyle({ opacity: opa() }); routeHalo.setStyle({ opacity: opa() }); tollLine.setStyle({ opacity: opa() }); };
+  $('pfBornes').onchange = () => { ls.set('bornesCarte', $('pfBornes').checked); couchesBornes(); };
+  $('pfFavoris').onchange = () => { ls.set('favorisCarte', $('pfFavoris').checked); dessinerFavoris(); };
+
+  /* ---------------------- Favoris sur la carte ---------------------- */
+  let favMarkers = [];
+  const STAR = '<svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.3l1-6.2L3 9.7l6.2-.9L12 3Z"/></svg>';
+  const HOME = '<svg viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10H3V11Z"/></svg>';
+  function dessinerFavoris() {
+    favMarkers.forEach((m) => m.remove()); favMarkers = [];
+    if (!ls.get('favorisCarte', false)) return;
+    const f = favoris();
+    const liste = [f.maison && { ...f.maison, nom: 'Maison', ic: HOME }, f.travail && { ...f.travail, nom: 'Travail', ic: IC.work }, ...f.lieux.map((l) => ({ ...l, ic: STAR }))].filter((p) => p && p.lat != null);
+    liste.forEach((p) => {
+      const m = LW.marker({ lat: p.lat, lng: p.lng }, { html: `<div class="fav-mk" title="${esc(p.nom)}">${p.ic}</div>`, className: 'mk-fav', anchor: 'center' }).addTo(map);
+      m.on('click', () => menuLieu({ lat: p.lat, lng: p.lng }, map.latLngToLayerPoint({ lat: p.lat, lng: p.lng }), { nom: p.nom, detail: p.detail || '' }));
+      favMarkers.push(m);
+    });
+  }
+
+  /* --------------------- Bouton ⚡ : bornes de recharge --------------------- */
+  const BR = global.LW2.bornes;
+  const BF = () => Object.assign({}, BR.FILTRE0, ls.get('filtreBornes', {}));
+  const sauverBF = (f) => { ls.set('filtreBornes', f); };
+  let bnTri = ls.get('triBornes', 'distance'), bnCentre = null, bnRes = [];
+  const VIT = { tout: 'Toutes puissances', ac: 'Recharge lente (moins de 50 kW)', 50: '50 kW et plus', 150: '150 kW et plus', 250: '250 kW et plus' };
+  const PLUG = '<svg viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0V7ZM12 17v5"/></svg>';
+  const BOLT = '<svg viewBox="0 0 24 24" class="fill"><path d="M13 2 5 14h6l-1 8 8-12h-6l1-8Z"/></svg>';
+  const NAV = '<svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>';
+  const CHEV = '<svg viewBox="0 0 24 24" class="chev"><path d="m6 9 6 6 6-6"/></svg>';
+  const distTxt = (d) => (d < 0.95 ? Math.max(100, Math.round(d * 10) * 100) + ' m' : fmt.km(d));
+  const filtreActif = (f) => f.vitesse !== 'tout' || f.nMin > 0 || f.ops.length > 0 || f.libre;
+
+  $('btnBornes').onclick = () => {
+    // Autour de vous si le GPS a répondu, sinon autour du centre de la carte
+    bnCentre = S.fix ? { lat: S.fix.lat, lng: S.fix.lng } : map.getCenter();
+    rBornes(); ouvrirPanneau('panelBornes');
+  };
+  function rBornesChips() {
+    const f = BF();
+    $('bnFiltresDot').hidden = !filtreActif(f);
+    $('bnChips').innerHTML = `<button class="chip on" data-c="tri">${bnTri === 'distance' ? 'Plus proches' : 'Plus puissantes'}${CHEV}</button>`
+      + `<button class="chip${f.vitesse !== 'tout' ? ' on' : ''}" data-c="filtres">${f.vitesse === 'tout' ? 'Puissance' : f.vitesse === 'ac' ? '< 50 kW' : f.vitesse + '+ kW'}${CHEV}</button>`
+      + `<button class="chip${f.nMin ? ' on' : ''}" data-c="filtres">${f.nMin ? f.nMin + '+ points' : 'Points de charge'}${CHEV}</button>`
+      + `<button class="chip${f.ops.length ? ' on' : ''}" data-c="filtres">${f.ops.length ? f.ops.length + ' opérateur(s)' : 'Opérateurs'}${CHEV}</button>`;
+  }
+  function rBornes() {
+    rBornesChips();
+    const L = $('bnList');
+    if (!BR.pret()) {
+      L.innerHTML = '<div class="bn-state"><div class="skel" style="width:60%"></div>Chargement des bornes (data.gouv.fr)…<br><small id="bnProg">Premier chargement : environ 30 s, ensuite c\'est immédiat.</small></div>';
+      BR.charger((n) => { const p = $('bnProg'); if (p) p.textContent = n.toLocaleString('fr-FR') + ' lignes lues…'; })
+        .then(() => { if (!$('panelBornes').hidden) rBornes(); couchesBornes(); })
+        .catch((e) => { L.innerHTML = `<div class="bn-state">Bornes indisponibles : ${esc(e.message || 'erreur réseau')}.<button class="pill" id="bnRetry">Réessayer</button></div>`; $('bnRetry').onclick = rBornes; });
+      return;
+    }
+    if (!S.fix && map.getZoom() < 9) { L.innerHTML = '<div class="bn-state">Position inconnue : zoomez la carte sur une ville, ou touchez le bouton position, puis rouvrez ⚡.</div>'; return; }
+    bnRes = BR.autour(bnCentre, BF(), { tri: bnTri });
+    if (!bnRes.length) { L.innerHTML = `<div class="bn-state">Aucune borne à moins de 30 km${filtreActif(BF()) ? ' avec ces filtres' : ''}.${filtreActif(BF()) ? '<button class="pill" id="bnReset">Effacer les filtres</button>' : ''}</div>`; const r = $('bnReset'); if (r) r.onclick = () => { sauverBF({ ...BR.FILTRE0 }); rBornes(); couchesBornes(); }; return; }
+    L.innerHTML = bnRes.map(({ st, d }, i) => {
+      const lv = BR.niveau(st.pwr), titre = st.nom || st.op, sous = [st.nom && st.op !== st.nom ? st.op : '', st.adr].filter(Boolean).join(' · ');
+      return `<div class="bn"><button class="bn-txt" data-bn="${i}"><b>${esc(titre)}</b><small>${esc(sous || 'Adresse non renseignée')}</small></button>
+        <div class="bn-go"><button data-bngo="${i}" aria-label="Y aller">${NAV}</button>${distTxt(d)}</div>
+        <div class="bn-meta"><span class="kw"><span class="lv${lv}">${lv ? BOLT : PLUG}</span>${st.pwr ? st.pwr + ' kW' : '? kW'}</span><span><i></i>${st.n} point${st.n > 1 ? 's' : ''}</span>${st.libre ? '' : '<span>Accès réservé</span>'}</div></div>`;
+    }).join('');
+  }
+  const lieuBorne = (st) => ({ nom: st.nom || st.op, detail: st.adr || st.op, lat: st.lat, lng: st.lon });
+  $('bnList').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-bngo]');
+    if (g) { const st = bnRes[+g.dataset.bngo].st; fermerPanneaux(); allerA(lieuBorne(st)); return; }
+    const c = e.target.closest('[data-bn]');
+    if (c) {   // montrer la borne sur la carte
+      const st = bnRes[+c.dataset.bn].st; fermerPanneaux();
+      map.setView({ lat: st.lat, lng: st.lon }, 16, { animate: true });
+      setTimeout(() => menuLieu({ lat: st.lat, lng: st.lon }, map.latLngToLayerPoint({ lat: st.lat, lng: st.lon }), lieuBorne(st)), 450);
+    }
+  });
+  $('bnChips').onclick = (e) => {
+    const c = e.target.closest('[data-c]'); if (!c) return;
+    if (c.dataset.c === 'tri') { bnTri = bnTri === 'distance' ? 'puissance' : 'distance'; ls.set('triBornes', bnTri); rBornes(); return; }
+    ouvrirFiltres();
+  };
+  $('bnFiltres').onclick = () => ouvrirFiltres();
+
+  // Filtres
+  let flOps = [];
+  function ouvrirFiltres() {
+    flOps = BR.pret() ? BR.operateurs(bnCentre || map.getCenter()) : [];
+    const f = BF(); f.ops.forEach((o) => { if (!flOps.includes(o)) flOps.push(o); });
+    rFiltres(); ouvrirPanneau('panelFiltres');
+  }
+  function rFiltres() {
+    const f = BF();
+    $('flVitesse').querySelectorAll('button').forEach((b) => b.classList.toggle('on', String(f.vitesse) === b.dataset.v));
+    $('flVitTxt').textContent = VIT[f.vitesse];
+    $('flPoints').querySelectorAll('button').forEach((b) => b.classList.toggle('on', +b.dataset.v === (f.nMin || 0)));
+    $('flOps').innerHTML = flOps.length ? flOps.map((o, i) => `<button class="tag${f.ops.includes(o) ? ' on' : ''}" data-op="${i}">${esc(o)}</button>`).join('') : '<span class="muted small">Disponible une fois les bornes chargées.</span>';
+    $('flLibre').checked = !!f.libre;
+    $('flClear').disabled = !filtreActif(f);
+  }
+  const majFiltre = (fn) => { const f = BF(); fn(f); sauverBF(f); rFiltres(); couchesBornes(); };
+  $('flVitesse').onclick = (e) => { const b = e.target.closest('button'); if (b) majFiltre((f) => { f.vitesse = b.dataset.v === 'tout' || b.dataset.v === 'ac' ? b.dataset.v : +b.dataset.v; }); };
+  $('flPoints').onclick = (e) => { const b = e.target.closest('button'); if (b) majFiltre((f) => { f.nMin = +b.dataset.v; }); };
+  $('flOps').onclick = (e) => { const b = e.target.closest('[data-op]'); if (!b) return; const o = flOps[+b.dataset.op]; majFiltre((f) => { f.ops = f.ops.includes(o) ? f.ops.filter((x) => x !== o) : f.ops.concat(o); }); };
+  $('flLibre').onchange = () => majFiltre((f) => { f.libre = $('flLibre').checked; });
+  $('flClear').onclick = () => majFiltre((f) => Object.assign(f, BR.FILTRE0, { ops: [] }));
+  $('flClose').onclick = () => { rBornes(); ouvrirPanneau('panelBornes'); };
+
+  // Couche des bornes sur la carte (selon les mêmes filtres), à partir du zoom 10
+  const COUL = ['#16A34A', '#2563EB', '#7C3AED', '#DB2777'];
+  const bornesLayer = LW.geojson({ id: 'bornes', z: 300, layers: [
+    { type: 'circle', minzoom: 9, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 9, 3.5, 14, 7], 'circle-color': ['match', ['get', 'lv'], 1, COUL[1], 2, COUL[2], 3, COUL[3], COUL[0]],
+      'circle-stroke-color': '#FFFFFF', 'circle-stroke-width': 1.5 } }] });
+  map.addLayer(bornesLayer);
+  bornesLayer.on('click', (e) => {
+    const p = e.feature && e.feature.properties; if (!p) return;
+    menuLieu(e.latlng, e.point, { nom: p.nom, detail: `${p.kw ? p.kw + ' kW' : '? kW'} · ${p.n} point${p.n > 1 ? 's' : ''}${p.adr ? ' · ' + p.adr : ''}` });
+  });
+  function couchesBornes() {
+    if (!ls.get('bornesCarte', false) || map.getZoom() < 9) { bornesLayer.setData(FC([])); if (ls.get('bornesCarte', false) && !BR.pret()) BR.charger().then(couchesBornes).catch(() => {}); return; }
+    if (!BR.pret()) { BR.charger().then(couchesBornes).catch(() => toast('Bornes indisponibles (réseau ?)', 'error')); return; }
+    const b = map.getBounds().pad(0.2), sw = b.getSouthWest(), ne = b.getNorthEast();
+    bornesLayer.setData(FC(BR.dans({ s: sw.lat, w: sw.lng, n: ne.lat, e: ne.lng }, BF()).map((st) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
+      properties: { nom: st.nom || st.op, adr: st.adr, kw: st.pwr, n: st.n, lv: BR.niveau(st.pwr) } }))));
+  }
+  let bornesT = null;
+  map.on('moveend', () => { clearTimeout(bornesT); bornesT = setTimeout(couchesBornes, 150); });
   map.on('fondchange', () => setTimeout(couleurs, 50));
 
   /* --------------------------- Dialogue de saisie -------------------------- */
@@ -935,7 +1111,6 @@
   }
 
   /* -------------------------------- Import -------------------------------- */
-  $('homeImport').onclick = () => $('fileInput').click();
   $('fileInput').addEventListener('change', async (e) => {
     const f = e.target.files[0]; e.target.value = '';
     if (!f) return;
@@ -961,6 +1136,6 @@
   global.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (!pop.hidden) fermerPop(); else if (!$('scrim').hidden) fermerPanneaux(); } });
   if (lireLien()) planifier();
   else setView('accueil', 'mid');
-  maPosition(6000).then((p) => { if (S.view === 'accueil') map.setView(p, 12); }).catch(() => {});
+  maPosition(8000).then((p) => { if (S.view === 'accueil') map.setView(p, 14, { animate: !!posConnue }); }).catch(() => {});
   global.LW2.app = { S, setView, planifier, map };
 })(window);
