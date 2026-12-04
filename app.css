@@ -89,6 +89,7 @@ body.has-head #btnMenu { display: none; }
 .bub { background: var(--sheet); color: var(--ink); border: 1px solid var(--pay); border-radius: 999px; padding: 3px 9px; font: 700 11px Inter, sans-serif;
   white-space: nowrap; box-shadow: 0 4px 10px rgba(0,0,0,.25); transform: translate(14px, -50%); pointer-events: none; }
 .bub.step { border-color: var(--line-2); }
+.bub.mid { transform: none; }
 .mk.lift .dot, .mk.lift .epingle { transform: scale(1.3) translateY(-4px); }
 .mk .epingle { transform-origin: 50% 100%; transition: transform .15s; }
 

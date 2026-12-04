@@ -689,13 +689,13 @@
         });
       }
     }
-    // Gares de péage (aperçu, détail)
+    // Coût de chaque tronçon payant, au milieu du tronçon (aperçu, détail)
     gateMarkers.forEach((m) => m.remove()); gateMarkers = [];
     if (show && ['apercu', 'detail'].includes(S.view)) {
       x.a.runs.filter((r) => r.payant).forEach((r) => {
-        gateMarkers.push(LW.marker(x.a.ll[r.s], { html: '<div class="dot"></div>', className: 'mk gate', anchor: 'center', interactive: false }).addTo(map));
-        gateMarkers.push(LW.marker(x.a.ll[r.e], { html: `<div class="dot"></div>`, className: 'mk gate', anchor: 'center', interactive: false }).addTo(map));
-        if (r.cout > 0) gateMarkers.push(LW.marker(x.a.ll[r.e], { html: `<div class="bub">${fmt.euros(r.cout)}</div>`, className: 'bubwrap', anchor: 'left', interactive: false }).addTo(map));
+        const mi = TR.indiceKm(x.a, (x.a.cumKm[r.s] + x.a.cumKm[r.e]) / 2);
+        const txt = r.cout > 0 ? fmt.euros(r.cout) : '€ ?';
+        gateMarkers.push(LW.marker(x.a.ll[mi], { html: `<div class="bub mid">${txt}</div>`, className: 'bubwrap', anchor: 'center', interactive: false, zIndex: 8 }).addTo(map));   // au-dessus des épingles
       });
     }
   }
