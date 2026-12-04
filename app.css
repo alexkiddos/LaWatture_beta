@@ -39,7 +39,12 @@ h3 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: v
 .sheet-handle { width: 40px; height: 4px; border-radius: 2px; background: var(--line-2); }
 .sheet-drag-buffer { position: fixed; left: 0; right: 0; height: 22px; z-index: 19; touch-action: none; }
 .sheet-pinned { flex: none; padding: 0 16px 10px; }
-.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 24px; }
+.sheet-foot { flex: none; padding: 0 16px 12px; }
+.sheet-foot:empty, .foot { display: none; }
+.sheet[data-view="itineraire"] .foot[data-v="itineraire"] { display: block; }
+.sheet-foot .primary.wide { margin-top: 0; }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px; }
+.sheet-body::after { content: ''; display: block; height: 24px; }
 .pin, .view { display: none; }
 .sheet[data-view="accueil"] [data-v="accueil"], .sheet[data-view="recherche"] [data-v="recherche"], .sheet[data-view="editeur"] [data-v="editeur"],
 .sheet[data-view="options"] [data-v="options"], .sheet[data-view="itineraire"] [data-v="itineraire"], .sheet[data-view="feuille"] [data-v="feuille"],
@@ -249,3 +254,35 @@ body.has-head #btnMenu { display: none; }
 body.deplace .maplibregl-canvas-container { cursor: grabbing; }
 .skel { height: 14px; border-radius: 7px; background: var(--card-2); margin: 10px 0; animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { opacity: .5; } }
+
+/* ---------- Itinéraire façon ABRP : en-tête, tuiles, feuille de route dépliée ---------- */
+.it-head { gap: 8px; }
+.it-title { flex: 1; min-width: 0; border: none; background: none; padding: 0; display: flex; flex-direction: column; align-items: center; text-align: center; }
+.it-title b { font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.it-title small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tiles { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin-top: 12px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tiles::-webkit-scrollbar { display: none; }
+.tile { flex: 0 0 100%; scroll-snap-align: center; background: var(--card); border-radius: 16px; padding: 14px 14px 12px; box-sizing: border-box; }
+.tile-top { display: flex; align-items: center; gap: 10px; }
+.tile-top b { font-size: 26px; flex: 1; }
+.tagp { font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: var(--card-2); color: var(--ink); white-space: nowrap; }
+.tile-st { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 14px; color: var(--muted); }
+.tile-st span { display: inline-flex; align-items: center; gap: 5px; }
+.tile-st svg { width: 17px; height: 17px; }
+.dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; min-height: 6px; }
+.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--line-2); transition: width .2s; }
+.dots i.on { width: 20px; background: var(--ink); }
+.pc { background: var(--card); border-radius: 14px; padding: 12px; }
+.pc-h { display: flex; align-items: center; gap: 10px; }
+.pc-h b { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-t { font-size: 14px; color: var(--ink); white-space: nowrap; }
+.pc-m { width: 32px; height: 32px; border: none; background: none; display: grid; place-items: center; color: var(--muted); margin: -6px -6px -6px 0; }
+.pc-s { font-size: 13px; color: var(--muted); margin: 4px 0 0 24px; }
+.pc .stop-acts { margin-top: 10px; }
+.leg { margin: 6px 4px; }
+.leg summary { list-style: none; display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 6px 0; cursor: pointer; }
+.leg summary::-webkit-details-marker { display: none; }
+.leg summary span { flex: 1; }
+.leg summary i { font-style: normal; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+.leg[open] summary i { text-decoration: none; }
+.leg[open] { background: var(--card); border-radius: 12px; padding: 2px 10px 8px; }

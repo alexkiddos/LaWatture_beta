@@ -25,11 +25,6 @@
 
 <!-- Boutons et cartouches posés sur la carte -->
 <button class="mbtn" id="btnMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-<div class="route-head" id="routeHead" hidden>
-  <button class="mbtn sm" id="rhBack" aria-label="Fermer l'itinéraire et revenir à l'accueil"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <button class="rh-text" id="rhText" aria-label="Modifier le trajet"><b id="rhTitle">—</b><span id="rhSub"></span></button>
-  <button class="mbtn sm" id="rhOpts" aria-label="Options d'itinéraire"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
-</div>
 <div class="legend" id="legend" hidden><span><i class="pay"></i>Payant</span><span><i class="free"></i>Gratuit</span></div>
 <div class="mcol" id="mapCol">
   <button class="mbtn" id="btnFond" aria-label="Fond de carte"><svg viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5Z"/><path d="m2 16 10 5 10-5"/></svg></button>
@@ -67,18 +62,16 @@
     <div class="pin" data-v="options">
       <div class="head-row"><h2>Options d'itinéraire</h2><button class="primary sm" id="opDone">Terminé</button></div>
     </div>
-    <!-- Itinéraire -->
+    <!-- Itinéraire : en-tête et tuiles des alternatives (glisser pour changer) -->
     <div class="pin" data-v="itineraire">
-      <div class="sum" id="itSum"></div>
-      <div class="act-row">
-        <button class="sq" id="itSave" aria-label="Enregistrer le trajet"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg></button>
-        <button class="sq" id="itShare" aria-label="Partager le trajet"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
-        <button class="primary grow" id="itGo"><svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>Rouler</button>
+      <div class="head-row it-head">
+        <button class="ibtn" id="itClose" aria-label="Fermer l'itinéraire et revenir à l'accueil"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button>
+        <button class="it-title" id="itTitle" aria-label="Modifier le trajet"><b id="itDest">—</b><small id="itVia"></small></button>
+        <button class="ibtn" id="itShare" aria-label="Partager ou enregistrer"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg></button>
+        <button class="ibtn" id="itOpts" aria-label="Options d'itinéraire"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
       </div>
-    </div>
-    <!-- Feuille de route -->
-    <div class="pin" data-v="feuille">
-      <div class="head-row"><button class="ibtn" id="frBack" aria-label="Retour"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><h2>Feuille de route</h2></div>
+      <div class="tiles" id="itTiles"></div>
+      <div class="dots" id="itDots"></div>
     </div>
     <!-- Aperçu -->
     <div class="pin" data-v="apercu">
@@ -130,15 +123,12 @@
       </div>
     </div>
     <!-- Itinéraire -->
-    <div class="view" data-v="itineraire">
-      <div class="alts" id="itAlts"></div>
-      <button class="card row-btn" id="itFeuille"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span class="grow"><b>Feuille de route</b></span><span class="muted" id="itFeuilleSub"></span><span class="muted">›</span></button>
-      <p class="muted small center" id="itNote"></p>
-    </div>
-    <!-- Feuille de route -->
-    <div class="view" data-v="feuille"><div id="frBody"></div></div>
+    <div class="view" data-v="itineraire"><div id="frBody"></div><p class="muted small center" id="itNote"></p></div>
     <!-- Aperçu -->
     <div class="view" data-v="apercu"><p class="muted small center" id="apNote"></p></div>
+  </div>
+  <div class="sheet-foot" id="sheetFoot">
+    <div class="foot" data-v="itineraire"><button class="primary wide" id="itGo"><svg viewBox="0 0 24 24" class="fill"><path d="M12 2 4 21l8-4 8 4-8-19Z"/></svg>Rouler</button></div>
   </div>
 </div>
 
@@ -157,8 +147,9 @@
   <label class="slider"><span>Opacité du tracé</span><input type="range" id="pfOpa" min="30" max="100" step="5"><b id="pfOpaVal"></b></label>
 </div>
 <div class="panel" id="panelShare" hidden>
-  <div class="head-row"><h2>Partager le trajet</h2><button class="ibtn" data-close aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="head-row"><h2>Enregistrer ou partager</h2><button class="ibtn" data-close aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
   <div class="list">
+    <button class="item" id="shSave"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4V3Z"/></svg><span><b>Enregistrer le trajet</b><small>Le retrouver sur l'accueil</small></span></button>
     <button class="item" id="shLink"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg><span><b>Envoyer le lien</b><small>Recrée le trajet chez la personne qui l'ouvre</small></span></button>
     <button class="item" id="shGpx"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span><b>Exporter en GPX</b><small>Pour un GPS ou une autre application</small></span></button>
   </div>

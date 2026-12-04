@@ -45,10 +45,10 @@
     el: sheet, handles: [handle, $('sheetBuffer')], body: $('sheetBody'), landscape, initial: 'mid',
     map: () => map,
     heights: () => {
-      const vh = global.innerHeight, top = body.classList.contains('has-head') ? 84 : 56;
-      return { low: handle.offsetHeight + pinned.offsetHeight + 6, mid: Math.round(vh * 0.5), high: Math.max(vh - top, 200) };
+      const vh = global.innerHeight, top = 56, foot = $('sheetFoot').offsetHeight;
+      return { low: handle.offsetHeight + pinned.offsetHeight + (foot || 6), mid: Math.round(vh * 0.5), high: Math.max(vh - top, 200) };
     },
-    noDrag: 'input, .seg, .alts, .stepper, .grip',
+    noDrag: 'input, .seg, .tiles, .stepper, .grip',
     onTap: (st) => sheetCtl.set(st === 'low' ? 'mid' : st === 'mid' ? 'high' : 'low'),
   });
   map = LW.map('map', { minZoom: 2, maxZoom: 19, zoomControl: false });
@@ -71,11 +71,18 @@
   const tollLine = LW.polyline([], { id: 'peage', before: 'top', z: 420, color: GH.payant, weight: 4.5, opacity: opa() });
   const routeHit = LW.polyline([], { id: 'route-hit', before: 'top', z: 430, color: '#000', weight: 22, opacity: 0 });
   map.addLayer(altLayer); map.addLayer(routeHalo); map.addLayer(routeCase); map.addLayer(routeLine); map.addLayer(tollLine); map.addLayer(routeHit);
+  // Couleurs des tracés selon le thème (relevées sur ABRP) : de jour, trace bleu vif bordée de bleu marine,
+  // alternatives bleu ciel ; de nuit, trace bleu vif bordée de bleu clair, alternatives bleu nuit
+  const sombre = global.matchMedia('(prefers-color-scheme: dark)');
   function couleurs() {
-    const c = COL();
+    Object.assign(GH, sombre.matches ? { bord: '#96CBFF', alt: '#0C2D5A', altBord: '#5B96D8' } : { bord: '#0A3570', alt: '#9DB8E3', altBord: '#7F9CC4' });
+    const L = altLayer._layers;
+    L[1].paint['line-color'] = GH.altBord; L[2].paint['line-color'] = GH.alt;
+    try { if (map.gl.getLayer('alts-1')) { map.gl.setPaintProperty('alts-1', 'line-color', GH.altBord); map.gl.setPaintProperty('alts-2', 'line-color', GH.alt); } } catch (e) {}
+    routeCase.setStyle({ color: GH.bord });
   }
   couleurs();
-  global.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', couleurs);
+  sombre.addEventListener('change', () => { couleurs(); dessiner(); });
 
   let ptMarkers = [], gateMarkers = [], meMarker = null;
   const FC = (features) => ({ type: 'FeatureCollection', features });
@@ -104,8 +111,6 @@
     if (v === 'accueil') S.back = [];
     S.view = v;
     sheet.dataset.view = v;
-    body.classList.toggle('has-head', ROUTE_VIEWS.includes(v) && !!alt());
-    $('routeHead').hidden = !(ROUTE_VIEWS.includes(v) && alt());
     $('legend').hidden = !(['apercu', 'detail'].includes(v) && alt());
     $('btnCadrer').hidden = !(ROUTE_VIEWS.includes(v) && alt());
     fermerPop();
@@ -119,8 +124,7 @@
     setView(v, null, { noHistory: true });
   }
   function rendre() {
-    ({ accueil: rAccueil, recherche: rRecherche, editeur: rEditeur, options: rOptions, itineraire: rItin, feuille: rFeuille, apercu: rApercu }[S.view] || (() => {}))();
-    rHeader();
+    ({ accueil: rAccueil, recherche: rRecherche, editeur: rEditeur, options: rOptions, itineraire: rItin, apercu: rApercu }[S.view] || (() => {}))();
   }
 
   /* ------------------------------ Lieux ----------------------------------- */
@@ -413,7 +417,6 @@
     }
     if (id !== S.calc) return;
     const vue = ROUTE_VIEWS.includes(S.view) && alt() && S.view !== 'itineraire' ? S.view : 'itineraire';
-    $('itSave').classList.remove('on');
     if (vue === 'itineraire') { S.alts = []; S.sel = 0; setView('itineraire', 'mid', { noHistory: S.view === 'itineraire' }); chargement(true); }
     else toast('Recalcul de l\'itinéraire…');
     try {
@@ -439,10 +442,12 @@
   }
   function chargement(on) {
     if (!on) return;
-    $('itSum').className = 'sum loading'; $('itSum').innerHTML = '<b>Calcul…</b><span>' + esc(titre()) + '</span>';
-    $('itAlts').innerHTML = '<div class="skel" style="width:100%"></div>';
-    $('itFeuilleSub').textContent = ''; $('itNote').textContent = '';
+    const d = S.points[S.points.length - 1];
+    $('itDest').textContent = nomCourt(d); $('itVia').textContent = 'Calcul de l\'itinéraire…';
+    $('itTiles').innerHTML = '<div class="tile"><div class="skel" style="width:40%;height:22px"></div><div class="skel" style="width:80%"></div></div>';
+    $('itDots').innerHTML = ''; $('frBody').innerHTML = ''; $('itNote').textContent = '';
   }
+
   // Doublons écartés ; étiquettes Plus rapide / Moins cher / Plus court
   function etiqueter(list) {
     const u = [];
@@ -472,38 +477,52 @@
   const H = () => { const x = alt(); return x ? TR.horaires(x.a, S.points, departTs()) : null; };
 
   /* ------------------------------ Itinéraire ------------------------------ */
-  function rHeader() {
-    const x = alt(); if (!x) return;
-    $('rhTitle').textContent = S.importe ? S.importe.nom : titre();
-    const vias = S.points.slice(1, -1).map(nomCourt);
-    $('rhSub').textContent = [vias.length ? 'via ' + vias.join(' · ') : '', 'départ ' + fmt.heure(departTs())].filter(Boolean).join(' · ');
+  const ICT = {
+    km: '<svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M12 19h4.5a3.5 3.5 0 0 0 0-7h-8a3.5 3.5 0 0 1 0-7H12"/></svg>',
+    euro: '<svg viewBox="0 0 24 24"><path d="M17.2 7a6 7 0 1 0 0 10"/><path d="M13 10h-8m0 4h8"/></svg>',
+    flag: '<svg viewBox="0 0 24 24"><path d="M5 21V4h11l-2 4 2 4H5"/></svg>',
+    pin: '<svg viewBox="0 0 24 24"><path d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12Z"/><circle cx="12" cy="9" r="2.5"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  };
+  // Une tuile par itinéraire ; on glisse d'une tuile à l'autre (ou on touche un tracé sur la carte)
+  function tuile(y, i) {
+    const hy = TR.horaires(y.a, S.points, departTs());
+    const nStop = S.points.filter((p) => p.kind === 'stop').length;
+    return `<div class="tile" data-i="${i}"><div class="tile-top"><b>${fmt.duree(hy.total)}</b><span class="tagp t-${y.tags[0]}">${TAG[y.tags[0]]}</span></div>
+      <div class="tile-st"><span>${ICT.km}${fmt.km(y.a.km)}</span><span>${ICT.euro}${fmt.euros(y.a.peage, true)}</span><span>${ICT.flag}${fmt.heure(hy.arrivee)}</span>${nStop ? `<span>${ICT.pin}${nStop} étape${nStop > 1 ? 's' : ''}${hy.arrets ? ' · ' + fmt.duree(hy.arrets) : ''}</span>` : ''}</div></div>`;
   }
   function rItin() {
     const x = alt(); if (!x) return;
-    const h = H(), a = x.a;
-    $('itSum').className = 'sum';
-    $('itSum').innerHTML = `<b>${fmt.duree(h.total)}</b><span>${fmt.km(a.km)} · ${fmt.euros(a.peage, true)} · arrivée ${fmt.heure(h.arrivee)}</span>`;
-    // Alternatives : la sélectionnée donne ses chiffres, les autres seulement leur écart (temps, péages)
-    $('itAlts').innerHTML = S.alts.length > 1 || S.importe ? S.alts.map((y, i) => {
-      const hy = TR.horaires(y.a, S.points, departTs()), on = i === S.sel;
-      const dp = y.a.peage - a.peage, ep = Math.abs(dp) < 0.5 ? 'même péage' : (dp > 0 ? '+' : '−') + fmt.euros(Math.abs(dp), true);
-      return `<button class="alt${on ? ' on' : ''}" data-alt="${i}"><i class="t-${y.tags[0]}">${TAG[y.tags[0]].toUpperCase()}</i><b>${on ? fmt.duree(hy.total) : fmt.ecart(hy.total - h.total)}</b><small>${on ? fmt.euros(y.a.peage, true) : ep}</small></button>`;
-    }).join('') : '';
-    const nStop = S.points.filter((p) => p.kind === 'stop').length;
-    $('itFeuilleSub').textContent = nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : '';
-    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu nuit sur la carte pour comparer.' : '');
+    const d = S.points[S.points.length - 1], vias = S.points.slice(1, -1).filter((p) => p.kind === 'stop').map(nomCourt);
+    $('itDest').textContent = S.importe ? S.importe.nom : nomCourt(d);
+    $('itVia').textContent = [vias.length ? 'via ' + vias.join(' · ') : '', 'départ ' + fmt.heure(departTs())].filter(Boolean).join(' · ');
+    const tiles = $('itTiles');
+    const sig = S.alts.map((y) => y.a.km.toFixed(2)).join('|') + departTs() + JSON.stringify(S.points.map((p) => p.arret));
+    if (tiles.dataset.sig !== sig) { tiles.dataset.sig = sig; tiles.innerHTML = S.alts.map(tuile).join(''); }
+    rDots();
+    requestAnimationFrame(() => { const t = tiles.children[S.sel]; if (t && Math.abs(tiles.scrollLeft - t.offsetLeft) > 4) tiles.scrollTo({ left: t.offsetLeft, behavior: 'auto' }); });
+    rFeuille();
+    $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : x.a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : '';
   }
-  const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
-  $('itAlts').onclick = (e) => { const b = e.target.closest('[data-alt]'); if (b) selectionner(+b.dataset.alt); };
+  function rDots() { $('itDots').innerHTML = S.alts.length > 1 ? S.alts.map((_, i) => `<i class="${i === S.sel ? 'on' : ''}"></i>`).join('') : ''; }
+  // Fin de glissement des tuiles : la tuile visible devient l'itinéraire choisi
+  let tileT = null;
+  $('itTiles').addEventListener('scroll', () => {
+    clearTimeout(tileT);
+    tileT = setTimeout(() => {
+      const t = $('itTiles'), i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth));
+      if (i !== S.sel && S.alts[i]) { S.sel = i; rDots(); rFeuille(); rItinNote(); dessiner(); }
+    }, 120);
+  }, { passive: true });
+  const rItinNote = () => { const x = alt(); if (x) $('itNote').textContent = x.a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : ''; };
   function selectionner(i) { if (i === S.sel || !S.alts[i]) return; S.sel = i; rendre(); dessiner(); }
-  $('itFeuille').onclick = () => setView('feuille', 'high');
+  $('itClose').onclick = () => fermerItineraire();
+  function fermerItineraire() { S.calc++; S.alts = []; S.sel = 0; S.importe = null; S.calcSig = ''; $('itTiles').dataset.sig = ''; setView('accueil', 'mid'); }
+  $('itTitle').onclick = () => { S.selPt = -1; setView('editeur', 'high'); };
+  $('itOpts').onclick = () => setView('options', 'high');
   $('itGo').onclick = () => setView('apercu', 'mid');
-  $('rhBack').onclick = () => fermerItineraire();
-  function fermerItineraire() { S.calc++; S.alts = []; S.sel = 0; S.importe = null; S.calcSig = ''; setView('accueil', 'mid'); }
-  $('rhText').onclick = () => { S.selPt = -1; setView('editeur', 'high'); };
-  $('rhOpts').onclick = () => setView('options', 'high');
-  $('itSave').onclick = () => enregistrer();
   $('itShare').onclick = () => ouvrirPanneau('panelShare');
+  $('shSave').onclick = () => { fermerPanneaux(); enregistrer(); };
   $('shLink').onclick = () => { fermerPanneaux(); partager(); };
   $('shGpx').onclick = () => { fermerPanneaux(); exporterGpx(); };
 
@@ -535,30 +554,27 @@
   function rFeuille() {
     const x = alt(); if (!x) { $('frBody').innerHTML = ''; return; }
     const h = H(), a = x.a;
-    let o = melange(x.path, a);
-    const ligne = (k) => {
-      const idx = a.etapes[k], p = S.points[k] || { kind: k ? 'end' : 'start', nom: k ? 'Arrivée' : 'Départ' }, t = h.pts[k];
-      const side = p.kind === 'stop' && t.stop ? fmt.heure(t.arr) + ' → ' + fmt.heure(t.dep) : 'km ' + Math.round(a.cumKm[idx]);
-      let r = `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(KIND_TXT[p.kind] + ' · ' + nomCourt(p))}</b><small>${side}</small></div>`;
-      if (p.kind === 'stop') r += `<div class="tl-leg"><span class="t"></span><span class="bar"><i></i></span><div class="grow"><div class="stop-acts" data-pi="${k}">
-          <button data-a="moins">− 15 min</button><button data-a="plus">+ 15 min</button><button data-a="pass">En passage</button><button data-a="del" class="warn">Retirer</button></div></div></div>`;
-      return r;
+    const MENU = '<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
+    const carte = (k) => {
+      const p = S.points[k] || { kind: k ? 'end' : 'start', nom: k ? 'Arrivée' : 'Départ' }, t = h.pts[k];
+      const heure = p.kind === 'stop' && t.stop ? fmt.heure(t.arr) + ' → ' + fmt.heure(t.dep) : fmt.heure(k === 0 ? t.dep : t.arr);
+      const sous = p.kind === 'start' ? 'Départ' : p.kind === 'end' ? 'Arrivée' : 'Étape' + (t.stop ? ' · arrêt ' + fmt.duree(t.stop) : '');
+      return `<div class="pc" data-pi="${k}"><div class="pc-h">${SYM(p.kind)}<b>${esc(nomCourt(p))}</b><span class="pc-t">${heure}</span>${p.kind === 'stop' ? `<button class="pc-m" data-a="menu" aria-label="Actions sur l'étape">${MENU}</button>` : ''}</div>
+        <div class="pc-s">${sous}</div>${p.kind === 'stop' ? `<div class="stop-acts" hidden><button data-a="moins">− 15 min</button><button data-a="plus">+ 15 min</button><button data-a="pass">En passage</button><button data-a="del" class="warn">Retirer</button></div>` : ''}</div>`;
     };
     const payants = [];
+    let o = '';
     troncons(a).forEach((tr) => {
-      o += ligne(tr.k);
+      o += carte(tr.k);
       tr.runs.forEach((r) => { if (r.payant) payants.push(r); });
-      o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${tr.cout > 0 ? 'pay' : ''}"></i></span><div class="box">
-        <div class="trh"><b>${esc(nomCourt(S.points[tr.k]))} → ${esc(nomCourt(S.points[tr.k2]))}</b><span>${fmt.km(tr.km)} · ${fmt.duree(tr.sec)}${tr.cout ? ' · ' + fmt.euros(tr.cout) : ''}</span></div>
-        ${tr.runs.map((r) => runHtml(r, a)).join('')}</div></div>`;
+      o += `<details class="leg"><summary><span>${fmt.duree(tr.sec)} · ${fmt.km(tr.km)}${tr.cout ? ' · ' + fmt.euros(tr.cout) : ''}</span><i>Détail</i></summary>${tr.runs.map((r) => runHtml(r, a)).join('')}</details>`;
     });
-    o += ligne(a.etapes.length - 1);
+    o += carte(a.etapes.length - 1);
     o += `<div class="card total"><div class="tt"><span>Péages</span><b>${fmt.euros(a.peage)}</b></div>
       ${payants.map((r) => `<div class="ln"><span>${esc([...r.refs].join(', ') || 'Autoroute')} · ${commune(a.ll[r.s])} → ${commune(a.ll[r.e])}</span>${r.cout ? fmt.euros(r.cout) : '?'}</div>`).join('') || '<div class="ln"><span>Aucun tronçon payant</span></div>'}
-      <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>
-      <button class="primary wide" id="frGo">Rouler</button>`;
+      <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>`;
+    o += melange(x.path, a);
     $('frBody').innerHTML = o;
-    $('frGo').onclick = () => setView('apercu', 'mid');
   }
   // Répartition par type de route (road_class)
   function melange(path, a) {
@@ -578,13 +594,13 @@
   $('frBody').addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const k = +b.closest('[data-pi]').dataset.pi, p = S.points[k], act = b.dataset.a;
+    if (act === 'menu') { const m = b.closest('.pc').querySelector('.stop-acts'); m.hidden = !m.hidden; return; }
     if (act === 'moins') p.arret = Math.max(0, (p.arret || 0) - 15);
     else if (act === 'plus') p.arret = (p.arret || 0) + 15;
     else if (act === 'pass' || act === 'stop') { p.kind = act; sauverPoints(); planifier(); return; }
     else if (act === 'del') { S.points.splice(k, 1); normaliser(); sauverPoints(); planifier(); return; }
     sauverPoints(); rendre();
   });
-  $('frBack').onclick = () => retour();   // revient à l'itinéraire ou à l'aperçu, selon d'où l'on vient
 
   /* ------------------------------ Aperçu ---------------------------------- */
   function rApercu() {
@@ -595,7 +611,7 @@
     $('apNote').textContent = a.inconnu ? 'Tarif inconnu pour certains tronçons payants.' : 'Tarifs indicatifs, classe 1 (véhicule léger).';
   }
   $('apBack').onclick = () => setView('itineraire', null, { noHistory: true });
-  $('apDetail').onclick = () => setView('feuille', 'high');
+  $('apDetail').onclick = () => setView('itineraire', 'high');
   $('apGo').onclick = () => { const n = S.points.length - 2; $('goGoogleSub').textContent = n > 9 ? 'Avec les 9 premiers arrêts (limite de Google Maps)' : n ? 'Avec les étapes et points de passage' : 'Itinéraire jusqu\'à la destination'; ouvrirPanneau('panelGo'); };
   const ll = (p) => p.lat.toFixed(6) + ',' + p.lng.toFixed(6);
   $('goGoogle').onclick = () => {
@@ -728,7 +744,7 @@
     const x = alt(); if (!x) return;
     const b = LW.latLngBounds(x.a.ll.filter((_, i) => i % 5 === 0).concat([x.a.ll[x.a.ll.length - 1]]));
     S.points.forEach((p) => { if (p.lat != null) b.extend([p.lat, p.lng]); });
-    map.fitBounds(b, { paddingTopLeft: [30, (body.classList.contains('has-head') ? 92 : 40) + 40], paddingBottomRight: [64, 24] });   // +40 : hauteur des épingles
+    map.fitBounds(b, { paddingTopLeft: [30, 80], paddingBottomRight: [64, 24] });   // +40 : hauteur des épingles
   }
   async function deplacerPoint(i, ll) {
     const p = S.points[i]; if (!p) return;
@@ -880,7 +896,6 @@
       const t = ls.get('trajets', []);
       t.unshift({ nom, pts: S.points.map(({ nom: n, detail, lat, lng, kind, arret, maPos: m }) => ({ nom: n, detail, lat, lng, kind, arret, maPos: m })), options: S.options, km: x.a.km, ts: Date.now() });
       ls.set('trajets', t.slice(0, 30));
-      $('itSave').classList.add('on');
       toast('Trajet enregistré.');
     });
   }
@@ -934,8 +949,7 @@
         : [{ id: uid(), nom: 'Début de la trace', lat: c[0][1], lng: c[0][0], kind: 'start' }, { id: uid(), nom: 'Fin de la trace', lat: c[c.length - 1][1], lng: c[c.length - 1][0], kind: 'end' }];
       normaliser();
       S.importe = { nom: r.nom };
-      $('itSave').classList.remove('on');
-      S.alts = [{ id: 'import', path, a: TR.analyser(path, S.points), tags: ['import'] }]; S.sel = 0;
+        S.alts = [{ id: 'import', path, a: TR.analyser(path, S.points), tags: ['import'] }]; S.sel = 0;
       S.calcSig = signature();
       setView('itineraire', 'mid');
       setTimeout(cadrer, 380);

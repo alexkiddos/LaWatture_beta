@@ -19,13 +19,16 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   passage, réordonner en glissant ≡, inverser, heure de départ.
 - **Options** : optimiser pour le temps, le coût ou la distance ; limite de vitesse (aucune, 130,
   110 ou 90 km/h) ; éviter péages, autoroutes, ferries.
-- **Itinéraire** : variantes calculées en parallèle (Plus rapide, Moins cher, Plus court, et sans
-  étape intermédiaire « Autre route » par d'autres couloirs, comme GraphHopper Maps ; doublons
-  écartés, 3 itinéraires au plus), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
-  partager (lien qui recrée le trajet), exporter en GPX.
-- **Feuille de route** : heure à chaque point, type de route, tronçons entre étapes (km, durée,
-  coût dans le titre), parties gratuites et payantes avec entrée et sortie de péage, récapitulatif
-  des péages ; actions sur les étapes. (Elle remplace aussi l'ancien écran « Détail ».)
+- **Itinéraire** (présentation inspirée d'ABRP) : en-tête avec retour, destination (toucher pour
+  modifier le trajet), partager/enregistrer et options ; une tuile par itinéraire (durée, badge Plus
+  rapide / Moins cher / Plus court / Autre route, distance, péages, arrivée, étapes) qu'on fait
+  glisser pour choisir, avec points de pagination ; un toucher sur un tracé de la carte fait aussi
+  défiler les tuiles. Variantes calculées en parallèle, 3 au plus. Bouton « Rouler » toujours visible.
+  Trace bleu vif ; alternatives bleu ciel de jour, bleu nuit de nuit.
+- **Feuille de route** (en tirant le tiroir vers le haut) : une carte par point (heure, menu ⋮ des
+  étapes : − 15 / + 15 min, en passage, retirer), entre deux cartes la ligne « durée · km · € » qui se
+  déplie sur les parties gratuites et payantes (entrée → sortie de péage), puis récapitulatif des
+  péages et type de route.
 - **Fond de carte** : LaWatture ou OpenStreetMap ; interrupteur « Fond LaWatture personnalisé » (désactivé : styles OpenFreeMap Positron et Dark d'origine) ; péages en couleur, alternatives, opacité du tracé.
 - **Aperçu de la trace** (avant le guidage) : trace verte (gratuit) et rouge (payant), coût de chaque
   tronçon payant sur la carte, barre payant / gratuit, « Lancer le guidage ».
