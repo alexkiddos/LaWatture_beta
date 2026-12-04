@@ -23,12 +23,13 @@ En ligne : https://alexkiddos.github.io/LaWatture_beta/
   étape intermédiaire « Autre route » par d'autres couloirs, comme GraphHopper Maps ; doublons
   écartés, 3 itinéraires au plus), durée arrêts compris, distance, péages, heure d'arrivée ; enregistrer,
   partager (lien qui recrée le trajet), exporter en GPX.
-- **Feuille de route** : heure à chaque point, type de route, chaque tronçon découpé en parties
-  gratuites et payantes avec km, durée et coût ; actions sur les étapes.
+- **Feuille de route** : heure à chaque point, type de route, tronçons entre étapes (km, durée,
+  coût dans le titre), parties gratuites et payantes avec entrée et sortie de péage, récapitulatif
+  des péages ; actions sur les étapes. (Elle remplace aussi l'ancien écran « Détail ».)
 - **Fond de carte** : LaWatture ou OpenStreetMap ; interrupteur « Fond LaWatture personnalisé » (désactivé : styles OpenFreeMap Positron et Dark d'origine) ; péages en couleur, alternatives, opacité du tracé.
-- **Aperçu de la trace** (avant le guidage) : tronçons payants en rouge, gratuits en vert, gares
-  de péage et montants sur la carte, répartition payant / gratuit, coût par tronçon.
-- **Détail** : entrées et sorties de péage (commune), total et détail des péages.
+- **Aperçu de la trace** (avant le guidage) : trace verte (gratuit) et rouge (payant), coût de chaque
+  tronçon payant sur la carte, barre payant / gratuit, « Lancer le guidage ».
+- **Partager** : envoyer un lien qui recrée le trajet, ou exporter en GPX.
 
 Le bouton « Lancer le guidage » est un emplacement : le guidage est la prochaine étape.
 

@@ -119,7 +119,7 @@
     setView(v, null, { noHistory: true });
   }
   function rendre() {
-    ({ accueil: rAccueil, recherche: rRecherche, editeur: rEditeur, options: rOptions, itineraire: rItin, feuille: rFeuille, apercu: rApercu, detail: rDetail }[S.view] || (() => {}))();
+    ({ accueil: rAccueil, recherche: rRecherche, editeur: rEditeur, options: rOptions, itineraire: rItin, feuille: rFeuille, apercu: rApercu }[S.view] || (() => {}))();
     rHeader();
   }
 
@@ -440,7 +440,7 @@
   function chargement(on) {
     if (!on) return;
     $('itSum').className = 'sum loading'; $('itSum').innerHTML = '<b>Calcul…</b><span>' + esc(titre()) + '</span>';
-    $('itAlts').innerHTML = '<div class="skel" style="width:100%"></div>'; $('itStats').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+    $('itAlts').innerHTML = '<div class="skel" style="width:100%"></div>';
     $('itFeuilleSub').textContent = ''; $('itNote').textContent = '';
   }
   // Doublons écartés ; étiquettes Plus rapide / Moins cher / Plus court
@@ -482,14 +482,15 @@
     const x = alt(); if (!x) return;
     const h = H(), a = x.a;
     $('itSum').className = 'sum';
-    $('itSum').innerHTML = `<b>${fmt.duree(h.total)}</b><span>${fmt.km(a.km)} · ${fmt.euros(a.peage, true)} de péages · arrivée ${fmt.heure(h.arrivee)}</span>`;
+    $('itSum').innerHTML = `<b>${fmt.duree(h.total)}</b><span>${fmt.km(a.km)} · ${fmt.euros(a.peage, true)} · arrivée ${fmt.heure(h.arrivee)}</span>`;
+    // Alternatives : la sélectionnée donne ses chiffres, les autres seulement leur écart (temps, péages)
     $('itAlts').innerHTML = S.alts.length > 1 || S.importe ? S.alts.map((y, i) => {
-      const hy = TR.horaires(y.a, S.points, departTs());
-      return `<button class="alt${i === S.sel ? ' on' : ''}" data-alt="${i}"><i class="t-${y.tags[0]}">${TAG[y.tags[0]].toUpperCase()}</i><b>${fmt.duree(hy.total)}</b><small>${fmt.km(y.a.km)} · ${fmt.euros(y.a.peage, true)} de péages</small></button>`;
+      const hy = TR.horaires(y.a, S.points, departTs()), on = i === S.sel;
+      const dp = y.a.peage - a.peage, ep = Math.abs(dp) < 0.5 ? 'même péage' : (dp > 0 ? '+' : '−') + fmt.euros(Math.abs(dp), true);
+      return `<button class="alt${on ? ' on' : ''}" data-alt="${i}"><i class="t-${y.tags[0]}">${TAG[y.tags[0]].toUpperCase()}</i><b>${on ? fmt.duree(hy.total) : fmt.ecart(hy.total - h.total)}</b><small>${on ? fmt.euros(y.a.peage, true) : ep}</small></button>`;
     }).join('') : '';
     const nStop = S.points.filter((p) => p.kind === 'stop').length;
-    $('itStats').innerHTML = stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage, true), a.peage > 0) + stat('Arrivée', fmt.heure(h.arrivee)) + stat('Étapes', String(nStop));
-    $('itFeuilleSub').textContent = nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : 'Heures, routes, péages';
+    $('itFeuilleSub').textContent = nStop ? nStop + ' étape' + (nStop > 1 ? 's' : '') : '';
     $('itNote').textContent = S.importe ? 'Trace importée : vitesse moyenne estimée si le fichier n\'a pas de temps.' : a.inconnu ? 'Certains tronçons payants n\'ont pas de tarif connu : total des péages sous-estimé.' : (S.alts.length > 1 ? 'Touchez un tracé bleu nuit sur la carte pour comparer.' : '');
   }
   const stat = (k, v, pay) => `<div class="stat"><small>${k}</small><b class="${pay ? 'pay' : ''}">${v}</b></div>`;
@@ -497,13 +498,14 @@
   function selectionner(i) { if (i === S.sel || !S.alts[i]) return; S.sel = i; rendre(); dessiner(); }
   $('itFeuille').onclick = () => setView('feuille', 'high');
   $('itGo').onclick = () => setView('apercu', 'mid');
-  $('itGpx').onclick = () => exporterGpx();
   $('rhBack').onclick = () => fermerItineraire();
   function fermerItineraire() { S.calc++; S.alts = []; S.sel = 0; S.importe = null; S.calcSig = ''; setView('accueil', 'mid'); }
   $('rhText').onclick = () => { S.selPt = -1; setView('editeur', 'high'); };
   $('rhOpts').onclick = () => setView('options', 'high');
   $('itSave').onclick = () => enregistrer();
-  $('itShare').onclick = () => partager();
+  $('itShare').onclick = () => ouvrirPanneau('panelShare');
+  $('shLink').onclick = () => { fermerPanneaux(); partager(); };
+  $('shGpx').onclick = () => { fermerPanneaux(); exporterGpx(); };
 
   /* --------------------------- Feuille de route --------------------------- */
   // Tronçons entre départ, étapes et arrivée : les points de passage n'y apparaissent pas (leurs tronçons sont fusionnés)
@@ -524,11 +526,11 @@
     return out;
   }
   const SYM = (k) => `<span class="sym ${k}"></span>`;
-  function runHtml(r, hy) {
-    const refs = [...r.refs].slice(0, 3).join(' · ');
-    const lab = r.payant ? (refs || 'Autoroute') + ' · payant' : (refs ? refs + ' · gratuit' : 'Routes gratuites');
-    return `<div class="run"><span class="c${r.payant ? ' pay' : ''}"></span><span class="l"><b>${esc(lab)}</b><span>${fmt.km(r.km)} · ${fmt.duree(r.sec)}</span></span>
-      <span class="r"><b class="${r.payant ? 'pay' : ''}">${r.payant ? (r.cout ? fmt.euros(r.cout) : 'tarif ?') : 'Gratuit'}</b></span></div>`;
+  function runHtml(r, a) {
+    const refs = [...r.refs].slice(0, 3).join(' · ') || (r.payant ? 'Autoroute' : 'Route');
+    const sous = r.payant && a ? `${commune(a.ll[r.s])} → ${commune(a.ll[r.e])} · ${fmt.km(r.km)}` : `${fmt.km(r.km)} · ${fmt.duree(r.sec)}`;
+    return `<div class="run"><span class="c${r.payant ? ' pay' : ''}"></span><span class="l"><b>${esc(refs)}</b><span>${sous}</span></span>
+      <span class="r"><b>${r.payant ? (r.cout ? fmt.euros(r.cout) : 'tarif ?') : ''}</b></span></div>`;
   }
   function rFeuille() {
     const x = alt(); if (!x) { $('frBody').innerHTML = ''; return; }
@@ -542,16 +544,20 @@
           <button data-a="moins">− 15 min</button><button data-a="plus">+ 15 min</button><button data-a="pass">En passage</button><button data-a="del" class="warn">Retirer</button></div></div></div>`;
       return r;
     };
+    const payants = [];
     troncons(a).forEach((tr) => {
       o += ligne(tr.k);
-      o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${tr.cout > 0 ? 'pay' : ''}"></i></span><div class="box">${tr.runs.map((r) => runHtml(r)).join('')}
-        <div class="run" style="border-top:1px solid var(--line);margin-top:4px;padding-top:6px"><span class="l"><span>Tronçon : ${fmt.km(tr.km)} · ${fmt.duree(tr.sec)}</span></span><span class="r"><b class="${tr.cout ? 'pay' : ''}">${fmt.euros(tr.cout)}</b></span></div></div></div>`;
+      tr.runs.forEach((r) => { if (r.payant) payants.push(r); });
+      o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${tr.cout > 0 ? 'pay' : ''}"></i></span><div class="box">
+        <div class="trh"><b>${esc(nomCourt(S.points[tr.k]))} → ${esc(nomCourt(S.points[tr.k2]))}</b><span>${fmt.km(tr.km)} · ${fmt.duree(tr.sec)}${tr.cout ? ' · ' + fmt.euros(tr.cout) : ''}</span></div>
+        ${tr.runs.map((r) => runHtml(r, a)).join('')}</div></div>`;
     });
     o += ligne(a.etapes.length - 1);
-    o += `<div class="card total" style="margin-top:14px"><div class="tt"><span>Péages du trajet</span><b>${fmt.euros(a.peage)}</b></div><div class="ln"><span>Durée totale (arrêts compris)</span>${fmt.duree(h.total)}</div><div class="ln"><span>Distance</span>${fmt.km(a.km)}</div></div>
-      <div class="row2"><button class="ghost grow" id="frGpx">Exporter GPX</button><button class="primary grow" id="frGo">Rouler</button></div>`;
+    o += `<div class="card total"><div class="tt"><span>Péages</span><b>${fmt.euros(a.peage)}</b></div>
+      ${payants.map((r) => `<div class="ln"><span>${esc([...r.refs].join(', ') || 'Autoroute')} · ${commune(a.ll[r.s])} → ${commune(a.ll[r.e])}</span>${r.cout ? fmt.euros(r.cout) : '?'}</div>`).join('') || '<div class="ln"><span>Aucun tronçon payant</span></div>'}
+      <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>
+      <button class="primary wide" id="frGo">Rouler</button>`;
     $('frBody').innerHTML = o;
-    $('frGpx').onclick = () => exporterGpx();
     $('frGo').onclick = () => setView('apercu', 'mid');
   }
   // Répartition par type de route (road_class)
@@ -578,25 +584,18 @@
     else if (act === 'del') { S.points.splice(k, 1); normaliser(); sauverPoints(); planifier(); return; }
     sauverPoints(); rendre();
   });
-  $('frBack').onclick = () => setView('itineraire', null, { noHistory: true });
+  $('frBack').onclick = () => retour();   // revient à l'itinéraire ou à l'aperçu, selon d'où l'on vient
 
   /* ------------------------------ Aperçu ---------------------------------- */
   function rApercu() {
     const x = alt(); if (!x) return;
-    const a = x.a, h = H();
-    $('apStats').innerHTML = stat('Durée', fmt.duree(h.total)) + stat('Distance', fmt.km(a.km)) + stat('Péages', fmt.euros(a.peage), a.peage > 0);
-    const kmP = a.kmPayant, kmG = Math.max(0, a.km - kmP);
+    const a = x.a, kmP = a.kmPayant, kmG = Math.max(0, a.km - kmP);
     $('apBar').innerHTML = a.km ? `<div class="paybar">${a.runs.map((r) => `<i class="${r.payant ? 'pay' : 'free'}" style="width:${(r.km / a.km * 100).toFixed(2)}%"></i>`).join('')}</div>
-      <div class="paylab"><span><b>${fmt.km(kmP)} payants</b> (${Math.round(kmP / a.km * 100)} %)</span><span>${fmt.km(kmG)} gratuits</span></div>` : '';
-    $('apLegs').innerHTML = troncons(a).map((leg) => {
-      const A = S.points[leg.k], B = S.points[leg.k2];
-      return `<div class="item" style="display:block"><div style="display:flex;gap:8px;align-items:baseline"><b style="flex:1">${esc(nomCourt(A))} → ${esc(nomCourt(B))}</b><b class="${leg.cout ? 'c-amber' : 'muted'}">${fmt.euros(leg.cout)}</b></div>
-        <small>${fmt.km(leg.km)} · ${fmt.duree(leg.sec)}</small>${leg.runs.map((r) => runHtml(r)).join('')}</div>`;
-    }).join('');
+      <div class="paylab"><span><b>${fmt.km(kmP)} payants · ${fmt.euros(a.peage)}</b></span><span>${fmt.km(kmG)} gratuits</span></div>` : '';
     $('apNote').textContent = a.inconnu ? 'Tarif inconnu pour certains tronçons payants.' : 'Tarifs indicatifs, classe 1 (véhicule léger).';
   }
   $('apBack').onclick = () => setView('itineraire', null, { noHistory: true });
-  $('apDetail').onclick = () => setView('detail', 'high');
+  $('apDetail').onclick = () => setView('feuille', 'high');
   $('apGo').onclick = () => { const n = S.points.length - 2; $('goGoogleSub').textContent = n > 9 ? 'Avec les 9 premiers arrêts (limite de Google Maps)' : n ? 'Avec les étapes et points de passage' : 'Itinéraire jusqu\'à la destination'; ouvrirPanneau('panelGo'); };
   const ll = (p) => p.lat.toFixed(6) + ',' + p.lng.toFixed(6);
   $('goGoogle').onclick = () => {
@@ -619,37 +618,6 @@
     LWC.reverseCommune(ll[0], ll[1]).then((n) => { communes[k] = n || ''; document.querySelectorAll(`[data-com="${k}"]`).forEach((s) => { s.textContent = n || 'lieu inconnu'; }); }).catch(() => {});
     return `<span data-com="${k}">…</span>`;
   }
-  function rDetail() {
-    const x = alt(); if (!x) { $('dtBody').innerHTML = ''; return; }
-    const a = x.a, h = H();
-    $('dtSub').textContent = `${S.importe ? S.importe.nom : titre()} · ${fmt.km(a.km)} · ${fmt.duree(h.total)}`;
-    let o = '';
-    const lignes = [];
-    const ligne = (k) => {
-      const idx = a.etapes[k], p = S.points[k] || { kind: k ? 'end' : 'start' }, t = h.pts[k];
-      return `<div class="tl-pt"><span class="t">${fmt.heure(k === 0 ? t.dep : t.arr)}</span>${SYM(p.kind)}<b>${esc(KIND_TXT[p.kind] + ' · ' + nomCourt(p))}</b><small>${p.kind === 'stop' && t.stop ? 'arrêt ' + fmt.duree(t.stop) : 'km ' + Math.round(a.cumKm[idx])}</small></div>`;
-    };
-    troncons(a).forEach((tr) => {
-      o += ligne(tr.k);
-      tr.runs.forEach((r) => {
-        let gates = '';
-        if (r.payant) {
-          gates = `<div class="gate"><span>Entrée · ${commune(a.ll[r.s])}</span>ticket</div><div class="gate"><span>Sortie · ${commune(a.ll[r.e])}</span>${r.cout ? fmt.euros(r.cout) : 'tarif ?'}</div>`;
-          lignes.push(r);
-        }
-        o += `<div class="tl-leg"><span class="t"></span><span class="bar"><i class="${r.payant ? 'pay' : ''}"></i></span><div class="box">${runHtml(r)}${gates}</div></div>`;
-      });
-    });
-    o += ligne(a.etapes.length - 1);
-    o += `<div class="card total"><div class="tt"><span>Total péages</span><b>${fmt.euros(a.peage)}</b></div>
-      ${lignes.map((r) => `<div class="ln"><span>${commune(a.ll[r.s])} → ${commune(a.ll[r.e])} (${esc([...r.refs].join(', ') || '?')})</span>${r.cout ? fmt.euros(r.cout) : '?'}</div>`).join('') || '<div class="ln"><span>Aucun tronçon payant</span></div>'}
-      <div class="ln"><span>Classe 1 · véhicule léger · tarifs indicatifs${a.inconnu ? ' · certains tarifs inconnus' : ''}</span></div></div>
-      <div class="row2"><button class="ghost grow" id="dtGpx">Exporter GPX</button><button class="primary grow" id="dtGo">Lancer le guidage</button></div>`;
-    $('dtBody').innerHTML = o;
-    $('dtGpx').onclick = () => exporterGpx();
-    $('dtGo').onclick = () => $('apGo').click();
-  }
-  $('dtBack').onclick = () => setView('apercu', 'mid', { noHistory: true });
 
   /* ------------------------------ Dessin ---------------------------------- */
   const PIN = (txt) => `<svg class="epingle" viewBox="0 0 30 42" aria-hidden="true"><path d="M15 41C15 41 2 24.5 2 15a13 13 0 0 1 26 0c0 9.5-13 26-13 26Z"/>${txt ? `<text x="15" y="19.5" text-anchor="middle">${txt}</text>` : '<circle cx="15" cy="15" r="5"/>'}</svg>`;
@@ -869,7 +837,7 @@
 
   /* --------------------------- Panneaux et menu --------------------------- */
   function ouvrirPanneau(id) { fermerPanneaux(); $(id).hidden = false; $('scrim').hidden = false; }
-  function fermerPanneaux() { ['panelFond', 'panelMenu', 'panelGo'].forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
+  function fermerPanneaux() { ['panelFond', 'panelMenu', 'panelGo', 'panelShare'].forEach((p) => { $(p).hidden = true; }); $('scrim').hidden = true; }
   $('scrim').onclick = fermerPanneaux;
   document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = fermerPanneaux; });
   $('btnMenu').onclick = () => ouvrirPanneau('panelMenu');

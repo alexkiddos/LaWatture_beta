@@ -219,6 +219,9 @@ body.has-head #btnMenu { display: none; }
 .total .tt { display: flex; align-items: baseline; } .total .tt span { flex: 1; font-weight: 700; } .total .tt b { font-size: 20px; }
 .total .ln { display: flex; font-size: 12px; color: var(--muted); margin-top: 4px; } .total .ln span { flex: 1; }
 .roadmix { margin-top: 4px; }
+.trh { display: flex; flex-direction: column; padding: 2px 0 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.trh b { font-size: 13px; } .trh span { font-size: 12px; color: var(--muted); }
+.alt small { white-space: nowrap; }
 
 /* Panneaux, voile, dialogue, message */
 .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.35); }
